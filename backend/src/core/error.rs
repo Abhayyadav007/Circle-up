@@ -34,6 +34,9 @@ pub enum AppError {
     #[error("{0}")]
     Conflict(String),
 
+    #[error("{0}")]
+    TooManyRequests(String),
+
     #[error("validation failed")]
     Validation(Vec<FieldError>),
 
@@ -67,6 +70,7 @@ impl AppError {
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
             AppError::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream_error"),
             AppError::Storage(_) => (StatusCode::BAD_GATEWAY, "storage_error"),
@@ -133,6 +137,7 @@ mod tests {
             (AppError::Forbidden, 403, "forbidden"),
             (AppError::NotFound("video"), 404, "not_found"),
             (AppError::conflict("taken"), 409, "conflict"),
+            (AppError::TooManyRequests("slow down".into()), 429, "rate_limited"),
             (AppError::Validation(vec![]), 422, "validation_error"),
             (AppError::Upstream("g".into()), 502, "upstream_error"),
             (AppError::Storage("s".into()), 502, "storage_error"),
