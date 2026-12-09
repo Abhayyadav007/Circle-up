@@ -178,6 +178,20 @@ pub async fn by_id(
         .await?)
 }
 
+/// Whether `viewer` may open video `id` directly (likes, comments and views
+/// on a video use this). Missing videos are simply not visible.
+pub async fn is_visible(db: &PgPool, viewer: Option<Uuid>, id: Uuid) -> Result<bool, AppError> {
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 FROM videos v WHERE v.id = $2 AND {})",
+        visible_to("v", "$1", Scope::Direct)
+    );
+    Ok(sqlx::query_scalar::<_, bool>(&sql)
+        .bind(viewer)
+        .bind(id)
+        .fetch_one(db)
+        .await?)
+}
+
 /// Enqueue the transcode for an owner's upload. Idempotent: only an
 /// `uploaded` video gets a job (and moves to `processing`); calling again, or
 /// on a video that is already processing/ready/failed, changes nothing.
