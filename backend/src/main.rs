@@ -25,6 +25,9 @@ async fn main() -> anyhow::Result<()> {
         sqlx::migrate!("./migrations").run(state.db()).await?;
     }
 
+    // In-process transcoding worker (Postgres job queue -> ffmpeg -> storage).
+    circleup_backend::features::video_pipeline::worker::spawn(&state);
+
     let router = app::router(state.clone());
 
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
