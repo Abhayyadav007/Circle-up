@@ -96,6 +96,70 @@ impl SeedSchema {
     }
 }
 
+/// The seeded pods match `pods_catalog`: owners, admins, channels, chat with
+/// mentions, reactions and read cursors.
+async fn assert_seeded_pods(pool: &PgPool) {
+    use common::pods_catalog::PODS;
+    assert_eq!(count(pool, "SELECT count(*) FROM pods").await, PODS.len() as i64);
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pod_channels").await,
+        PODS.iter().map(|p| p.channels.len() as i64).sum::<i64>()
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pod_members WHERE role = 'owner'").await,
+        PODS.len() as i64
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pod_members WHERE role = 'admin'").await,
+        PODS.iter().map(|p| p.admins.len() as i64).sum::<i64>()
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pods WHERE visibility = 'private'").await,
+        PODS.iter().filter(|p| p.visibility == "private").count() as i64
+    );
+    assert!(count(pool, "SELECT count(*) FROM pod_members WHERE role = 'member'").await > 0);
+    // Every non-announcement channel has chat; announcements only from admins.
+    assert_eq!(
+        count(
+            pool,
+            "SELECT count(*) FROM pod_channels c WHERE c.kind = 'text'
+               AND NOT EXISTS (SELECT 1 FROM pod_messages m WHERE m.channel_id = c.id)"
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            pool,
+            "SELECT count(*) FROM pod_messages m
+               JOIN pod_channels c ON c.id = m.channel_id
+               JOIN pod_members pm ON pm.pod_id = c.pod_id AND pm.user_id = m.author_id
+              WHERE c.kind = 'announcement' AND pm.role = 'member'"
+        )
+        .await,
+        0
+    );
+    // Authors are members of the pod they wrote in.
+    assert_eq!(
+        count(
+            pool,
+            "SELECT count(*) FROM pod_messages m JOIN pod_channels c ON c.id = m.channel_id
+              WHERE NOT EXISTS (SELECT 1 FROM pod_members pm
+                                 WHERE pm.pod_id = c.pod_id AND pm.user_id = m.author_id)"
+        )
+        .await,
+        0
+    );
+    assert!(count(pool, "SELECT count(*) FROM pod_message_mentions").await > 0);
+    assert!(count(pool, "SELECT count(*) FROM pod_reactions").await > 0);
+    assert!(count(pool, "SELECT count(*) FROM pod_messages WHERE reply_to_id IS NOT NULL").await > 0);
+    assert!(count(pool, "SELECT count(*) FROM pod_read_states").await > 0);
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pod_messages WHERE created_at > now()").await,
+        0
+    );
+}
+
 async fn count(pool: &PgPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }
@@ -169,6 +233,7 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
         .await,
         creators
     );
+    assert_seeded_pods(&pool).await;
     assert!(count(&pool, "SELECT count(*) FROM follows").await > 0);
     assert!(count(&pool, "SELECT count(*) FROM likes").await > 0);
     assert!(
@@ -243,6 +308,7 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
         count(&pool, "SELECT count(*) FROM videos").await,
         creators * 4
     );
+    assert_seeded_pods(&pool).await;
     assert_eq!(
         count(
             &pool,
@@ -269,6 +335,8 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     );
     assert_eq!(count(&pool, "SELECT count(*) FROM videos").await, 0);
     assert_eq!(count(&pool, "SELECT count(*) FROM video_views").await, 0);
+    assert_eq!(count(&pool, "SELECT count(*) FROM pods").await, 0);
+    assert_eq!(count(&pool, "SELECT count(*) FROM pod_messages").await, 0);
     assert_eq!(files_under(media.path()), 0, "all mock files deleted");
 
     pool.close().await;

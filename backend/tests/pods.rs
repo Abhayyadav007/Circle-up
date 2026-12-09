@@ -905,3 +905,56 @@ async fn expired_tokens_are_rejected() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     e.finish().await;
 }
+
+// ------------------------------------------------------- mock data (unit) --
+
+#[test]
+fn pods_catalogue_passes_the_api_rules() {
+    use circleup_backend::features::pods::validate;
+    use common::catalog::{Role, PERSONAS};
+    use common::pods_catalog::{render_message, MESSAGES, PODS, REACTIONS};
+
+    let mut names = std::collections::HashSet::new();
+    for pod in PODS {
+        assert_eq!(validate::pod_name(pod.name).unwrap(), pod.name);
+        assert_eq!(validate::pod_description(pod.description).unwrap(), pod.description);
+        assert!(names.insert(pod.name), "unique names");
+        assert!(matches!(pod.visibility, "public" | "private"));
+        assert_eq!(PERSONAS[pod.owner].role, Role::Creator, "{}", pod.name);
+        for a in pod.admins {
+            assert!(*a < PERSONAS.len() && *a != pod.owner, "{}", pod.name);
+        }
+        assert_eq!(pod.channels[0].name, "general");
+        assert_eq!(pod.channels[0].kind, "text");
+        let mut chans = std::collections::HashSet::new();
+        for ch in pod.channels {
+            assert_eq!(validate::channel_name(ch.name).unwrap(), ch.name);
+            assert!(matches!(ch.kind, "text" | "announcement"));
+            assert!(chans.insert(ch.name));
+        }
+    }
+    assert!(PODS.iter().any(|p| p.visibility == "private"));
+    for i in 0..MESSAGES.len() {
+        let m = render_message(i, "mock_ava");
+        assert_eq!(validate::message_body(&m).unwrap(), m);
+        assert!(!m.contains("{name}"));
+    }
+    assert!(MESSAGES.iter().any(|m| m.contains("@{name}")), "some lines mention someone");
+    assert!(REACTIONS.iter().all(|r| validate::is_allowed_emoji(r)));
+}
+
+#[tokio::test]
+async fn pod_world_builds_a_consistent_community() {
+    let e = E2e::bare().await;
+    let w = PodWorld::build(&e).await;
+    let pod = e.get_ok(&format!("/api/v1/pods/{}", w.pod), w.owner.auth()).await;
+    assert_eq!(pod["member_count"], 3);
+    let chans = common::pods::channels(&e, &w.owner, w.pod).await;
+    assert_eq!(chans.len(), 2);
+    let ann = chans.iter().find(|c| id(c) == w.announcements).unwrap();
+    assert_eq!(ann["kind"], "announcement");
+    assert_eq!(common::pods::general(&e, &w.owner, w.pod).await, w.general);
+    let private = e.get_ok(&format!("/api/v1/pods/{}", w.private_pod), w.owner.auth()).await;
+    assert_eq!((private["visibility"].as_str(), private["member_count"].clone()), (Some("private"), json!(1)));
+    e.finish().await;
+}
