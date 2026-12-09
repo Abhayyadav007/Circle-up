@@ -15,6 +15,7 @@ import { CustomizationScreen } from "@/features/studio/screens/CustomizationScre
 import { DashboardScreen } from "@/features/studio/screens/DashboardScreen";
 import { PlaceholderScreen } from "@/features/studio/screens/PlaceholderScreen";
 import { SettingsScreen } from "@/features/studio/screens/SettingsScreen";
+import { ReelsScreen } from "@/features/reels/screens/ReelsScreen";
 import { WatchScreen } from "@/features/videos/screens/WatchScreen";
 import { ProfileScreen } from "@/features/profile/screens/ProfileScreen";
 import { useAuthStore } from "@/store/authStore";
@@ -47,6 +48,11 @@ export function RootNavigator() {
               name="PostDetail"
               component={PostDetailScreen}
               options={{ title: "Post" }}
+            />
+            <Stack.Screen
+              name="Reels"
+              component={ReelsScreen}
+              options={{ headerShown: false, animation: "slide_from_bottom" }}
             />
             <Stack.Screen name="Watch" component={WatchScreen} options={{ title: "" }} />
             <Stack.Screen
