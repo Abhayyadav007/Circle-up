@@ -28,6 +28,15 @@ use async_trait::async_trait;
 
 use crate::core::error::AppError;
 
+/// Size, type and version of a stored object (for `HEAD`, `ETag`, ranges).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectMeta {
+    pub len: u64,
+    pub content_type: String,
+    /// Changes whenever the object is rewritten (`ETag` input).
+    pub version: String,
+}
+
 /// A presigned request the client can execute directly against the bucket.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PresignedUpload {
@@ -88,6 +97,37 @@ pub trait StorageService: Send + Sync {
     /// [`fetch`]: StorageService::fetch
     async fn download(&self, key: &str) -> Result<Option<Vec<u8>>, AppError> {
         Ok(self.fetch(key).await?.map(|(bytes, _)| bytes))
+    }
+
+    /// Metadata of an object served through this server; `None` when missing.
+    /// The default derives it from [`StorageService::fetch`].
+    async fn stat(&self, key: &str) -> Result<Option<ObjectMeta>, AppError> {
+        Ok(self
+            .fetch(key)
+            .await?
+            .map(|(bytes, content_type)| ObjectMeta {
+                len: bytes.len() as u64,
+                content_type,
+                version: format!("{:x}", bytes.len()),
+            }))
+    }
+
+    /// Bytes `start..=end` of an object served through this server; `None`
+    /// when missing. Callers pass a range inside the object's length. The
+    /// default slices [`StorageService::fetch`]; local disk seeks instead.
+    async fn fetch_range(
+        &self,
+        key: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(self.fetch(key).await?.map(|(bytes, _)| {
+            let len = bytes.len() as u64;
+            if len == 0 || start >= len {
+                return Vec::new();
+            }
+            bytes[start as usize..=end.min(len - 1) as usize].to_vec()
+        }))
     }
 
     /// Whether this backend accepts uploads at `PUT /media/{key}` (local dev).

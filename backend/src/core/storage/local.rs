@@ -11,7 +11,7 @@ use tokio::fs;
 
 use crate::core::error::AppError;
 
-use super::{PresignedUpload, StorageService};
+use super::{ObjectMeta, PresignedUpload, StorageService};
 
 #[derive(Clone)]
 pub struct LocalStorage {
@@ -109,6 +109,54 @@ impl StorageService for LocalStorage {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(AppError::Storage(format!("read failed: {e}"))),
         }
+    }
+
+    async fn stat(&self, key: &str) -> Result<Option<ObjectMeta>, AppError> {
+        let path = self.path_for(key)?;
+        match fs::metadata(&path).await {
+            Ok(meta) if meta.is_file() => {
+                let nanos = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                Ok(Some(ObjectMeta {
+                    len: meta.len(),
+                    content_type: content_type_for(&path),
+                    version: format!("{:x}-{nanos:x}", meta.len()),
+                }))
+            }
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(AppError::Storage(format!("stat failed: {e}"))),
+        }
+    }
+
+    async fn fetch_range(
+        &self,
+        key: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        use tokio::io::{AsyncReadExt, AsyncSeekExt};
+        let path = self.path_for(key)?;
+        let mut file = match fs::File::open(&path).await {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(AppError::Storage(format!("open failed: {e}"))),
+        };
+        let io = |e: std::io::Error| AppError::Storage(format!("read failed: {e}"));
+        let len = file.metadata().await.map_err(io)?.len();
+        if len == 0 || start >= len || start > end {
+            return Ok(Some(Vec::new()));
+        }
+        let end = end.min(len - 1);
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(io)?;
+        let mut buf = vec![0; (end - start + 1) as usize];
+        file.read_exact(&mut buf).await.map_err(io)?;
+        Ok(Some(buf))
     }
 
     fn serves_media(&self) -> bool {

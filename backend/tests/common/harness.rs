@@ -223,6 +223,26 @@ impl E2e {
         }
     }
 
+    /// A request with arbitrary extra headers (e.g. `Range`, `If-Range`).
+    pub async fn request(&self, method: Method, uri: &str, headers: &[(&str, &str)]) -> Raw {
+        let mut req = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        let res = app::router(self.state.clone())
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        Raw {
+            status,
+            headers,
+            body,
+        }
+    }
+
     /// JSON request; the response body parsed as JSON (`Null` when empty).
     pub async fn call(
         &self,

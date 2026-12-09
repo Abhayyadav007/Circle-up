@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use crate::core::error::AppError;
 
 use super::local::LocalStorage;
-use super::{PresignedUpload, StorageService};
+use super::{ObjectMeta, PresignedUpload, StorageService};
 
 pub struct HybridStorage {
     local: LocalStorage,
@@ -84,6 +84,19 @@ impl StorageService for HybridStorage {
             Some(bytes) => Ok(Some(bytes)),
             None => self.remote.download(key).await,
         }
+    }
+
+    async fn stat(&self, key: &str) -> Result<Option<ObjectMeta>, AppError> {
+        self.local.stat(key).await
+    }
+
+    async fn fetch_range(
+        &self,
+        key: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        self.local.fetch_range(key, start, end).await
     }
 
     fn serves_media(&self) -> bool {
