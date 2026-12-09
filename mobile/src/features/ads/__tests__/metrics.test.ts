@@ -24,3 +24,16 @@ describe("formatCredits", () => {
     expect(formatCredits(1)).toBe("1 credit");
   });
 });
+
+import { deliveryLabel } from "../lib/delivery";
+describe("deliveryLabel", () => {
+  it("maps_every_server_state_to_plain_words", () => {
+    expect(deliveryLabel("serving")).toBe("Serving");
+    expect(deliveryLabel("daily_cap_reached")).toBe("Daily budget reached");
+    expect(deliveryLabel("exhausted")).toBe("Budget used up");
+    expect(deliveryLabel("no_creatives")).toBe("No ads attached");
+  });
+  it("unknown_states_degrade_gracefully", () => {
+    expect(deliveryLabel("something_new" as never)).toBe("Unknown");
+  });
+});

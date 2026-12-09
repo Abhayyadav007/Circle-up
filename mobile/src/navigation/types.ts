@@ -45,6 +45,9 @@ export type RootStackParamList = {
   StudioStores: undefined;
   StudioStore: { storeId: string };
   StudioProduct: { storeId: string; productId?: string };
+  StudioAds: undefined;
+  StudioCreateCampaign: undefined;
+  StudioCampaignStats: { campaignId: string };
   StudioTagProducts: { target: "videos" | "posts"; id: string; title: string };
 };
 
