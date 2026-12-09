@@ -14,13 +14,19 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.circleup.mobile"
+      "bundleIdentifier": "app.circleup.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Circleup uses the camera to record videos and reels.",
+        "NSMicrophoneUsageDescription": "Circleup uses the microphone to record sound with your videos and reels.",
+        "NSPhotoLibraryUsageDescription": "Circleup reads your library so you can upload videos and photos."
+      }
     },
     "android": {
       "package": "app.circleup.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#1D4ED8"
-      }
+      },
+      "permissions": ["CAMERA", "RECORD_AUDIO"]
     },
     "plugins": [
       "expo-secure-store",
