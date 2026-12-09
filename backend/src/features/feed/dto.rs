@@ -60,6 +60,7 @@ mod tests {
             id: Uuid::from_u128(1),
             caption: "hi".into(),
             image_url: "https://cdn/p.jpg".into(),
+            image_variants: None,
             created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
             author: PostAuthor {
                 id: Uuid::from_u128(9),

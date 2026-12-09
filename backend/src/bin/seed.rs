@@ -1,4 +1,5 @@
-//! Dev seeder: fills a database with mock users, image posts, reels and long
+//! Dev seeder: fills a database with mock users, image posts (with their
+//! thumb/medium variants), reels and long
 //! videos (real ffmpeg clips uploaded through the storage trait and
 //! transcoded by the real worker), follows, likes, comments with replies and
 //! 28 days of views, so the app looks alive.
@@ -31,6 +32,7 @@ use std::sync::Arc;
 use circleup_backend::core::auth::password;
 use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
+use circleup_backend::features::posts::variants;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, Worker};
 use circleup_backend::features::videos::repository::{self as videos_repo, NewVideo};
@@ -315,6 +317,8 @@ async fn seed(
             .bind(rng.range(1, 25) as i32)
             .fetch_one(db)
             .await?;
+            // Same best-effort thumb/medium variants the API makes on create.
+            variants::generate_and_record(db, storage.as_ref(), id, &key).await;
             posts.push(id);
         }
     }

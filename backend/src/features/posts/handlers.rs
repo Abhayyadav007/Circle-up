@@ -12,8 +12,9 @@ use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
 use crate::core::storage::{build_key, PresignedUpload};
 
-use super::dto::{CreatePostRequest, CreateUploadRequest, PostAuthor, PostView};
+use super::dto::{CreatePostRequest, CreateUploadRequest, ImageVariants, PostAuthor, PostView};
 use super::repository::{self, PostRow};
+use super::variants;
 
 const ALLOWED_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 
@@ -55,6 +56,8 @@ pub async fn create_post(
     }
 
     let id = repository::create(state.db(), user.id, &body.image_key, &caption).await?;
+    // Best-effort: never fails the post (logs and leaves image_variants null).
+    variants::generate_and_record(state.db(), state.storage().as_ref(), id, &body.image_key).await;
     let row = repository::by_id(state.db(), Some(user.id), id)
         .await?
         .ok_or(AppError::NotFound("post"))?;
@@ -79,10 +82,12 @@ pub async fn delete_post(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     match repository::delete_owned(state.db(), id, user.id).await? {
-        Some(image_key) => {
+        Some(keys) => {
             // Best-effort object cleanup; a failure here shouldn't 500 the delete.
-            if let Err(err) = state.storage().delete(&image_key).await {
-                tracing::warn!(%image_key, %err, "failed to delete R2 object for post");
+            for key in keys.all() {
+                if let Err(err) = state.storage().delete(key).await {
+                    tracing::warn!(%key, %err, "failed to delete stored object for post");
+                }
             }
             Ok(StatusCode::NO_CONTENT)
         }
@@ -121,6 +126,11 @@ pub(crate) fn view(state: &AppState, row: PostRow) -> PostView {
         id: row.id,
         caption: row.caption,
         image_url: state.storage().get_url(&row.image_key),
+        image_variants: ImageVariants::from_keys(
+            row.image_thumb_key.as_deref(),
+            row.image_medium_key.as_deref(),
+            |k| state.storage().get_url(k),
+        ),
         created_at: row.created_at,
         author: PostAuthor {
             id: row.author_id,

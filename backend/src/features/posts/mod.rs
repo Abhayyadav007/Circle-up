@@ -6,7 +6,8 @@
 //! Upload flow:
 //! 1. `POST /posts/uploads` → `{ url, key, headers, ... }` (presigned PUT).
 //! 2. Client `PUT`s the file bytes to `url`.
-//! 3. `POST /posts` with `{ image_key: key, caption }`.
+//! 3. `POST /posts` with `{ image_key: key, caption }`. The server then stores
+//!    thumb/medium JPEG variants next to the original (see [`variants`]).
 //!
 //! | method | path                      | auth  | notes                     |
 //! |--------|---------------------------|-------|---------------------------|
@@ -20,3 +21,4 @@ pub mod dto;
 pub mod handlers;
 pub mod repository;
 pub mod routes;
+pub mod variants;

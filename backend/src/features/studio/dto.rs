@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::features::posts::dto::ImageVariants;
+
 #[derive(Debug, Deserialize)]
 pub struct ContentQuery {
     pub kind: Option<String>,
@@ -32,7 +34,11 @@ pub struct ContentItem {
     pub status: Option<String>,
     /// `null` for posts (they have no visibility).
     pub visibility: Option<String>,
+    /// Video thumbnail, or the post's original image.
     pub thumbnail_url: Option<String>,
+    /// Posts only: downscaled image variants, `null` for videos and for
+    /// posts without variants (see `posts::dto::ImageVariants`).
+    pub image_variants: Option<ImageVariants>,
     pub created_at: DateTime<Utc>,
     pub published_at: Option<DateTime<Utc>>,
     pub duration_ms: Option<i32>,

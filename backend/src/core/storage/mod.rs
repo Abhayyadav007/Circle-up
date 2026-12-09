@@ -80,6 +80,16 @@ pub trait StorageService: Send + Sync {
         Ok(None)
     }
 
+    /// Read an object's bytes for server-side processing (e.g. post image
+    /// variants). `None` when the object does not exist. Unlike [`fetch`],
+    /// this works for every real backend: the default reads through `fetch`
+    /// (local disk); R2 overrides it with `GetObject`.
+    ///
+    /// [`fetch`]: StorageService::fetch
+    async fn download(&self, key: &str) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(self.fetch(key).await?.map(|(bytes, _)| bytes))
+    }
+
     /// Whether this backend accepts uploads at `PUT /media/{key}` (local dev).
     fn serves_media(&self) -> bool {
         false

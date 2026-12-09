@@ -1,4 +1,5 @@
-//! Schema tests for migrations 0007–0009 (videos, engagement, avatar key).
+//! Schema tests for migrations 0007–0010 (videos, engagement, avatar key,
+//! post image variants).
 //!
 //! Unit-level checks look at the migration files only. Integration tests run
 //! the real migrations against a real Postgres (`DATABASE_URL`). Each
@@ -222,7 +223,7 @@ fn migration_files_are_contiguous_and_include_task_1() {
 #[test]
 fn embedded_migrator_matches_files_on_disk() {
     let versions: Vec<i64> = MIGRATOR.migrations.iter().map(|m| m.version).collect();
-    assert_eq!(versions, (1..=9).collect::<Vec<_>>());
+    assert_eq!(versions, (1..=10).collect::<Vec<_>>());
 }
 
 // ------------------------------------------------------- integration level --
@@ -584,5 +585,51 @@ async fn existing_likes_comments_and_avatars_survive() {
     assert_eq!(key_of(b), None, "external URLs are not our keys");
     assert_eq!(key_of(c), None);
 
+    db.drop().await;
+}
+
+// ------------------------------------------------------- 0010 variants --
+
+#[tokio::test]
+async fn existing_posts_get_null_variant_keys() {
+    let db = TestDb::new().await;
+    db.migrate_to(9).await;
+    let p = &db.pool;
+    let u = user(p, "hank", None).await;
+    let old = post(p, u).await;
+
+    db.migrate_all().await;
+    let row = sqlx::query("SELECT image_thumb_key, image_medium_key FROM posts WHERE id = $1")
+        .bind(old)
+        .fetch_one(p)
+        .await
+        .unwrap();
+    assert_eq!(row.get::<Option<String>, _>("image_thumb_key"), None);
+    assert_eq!(row.get::<Option<String>, _>("image_medium_key"), None);
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn post_variant_keys_are_set_together() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    let u = user(p, "iris", None).await;
+    let id = post(p, u).await;
+
+    sqlx::query(
+        "UPDATE posts SET image_thumb_key = 'posts/a/b_thumb.jpg',
+                          image_medium_key = 'posts/a/b_medium.jpg' WHERE id = $1",
+    )
+    .bind(id)
+    .execute(p)
+    .await
+    .unwrap();
+    assert_check_violation(
+        p,
+        "UPDATE posts SET image_medium_key = NULL WHERE id = $1",
+        &[id],
+    )
+    .await;
     db.drop().await;
 }

@@ -117,6 +117,29 @@ impl StorageService for R2Storage {
         Ok(())
     }
 
+    async fn download(&self, key: &str) -> Result<Option<Vec<u8>>, AppError> {
+        let res = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .send()
+            .await;
+        let object = match res {
+            Ok(object) => object,
+            Err(err) if err.as_service_error().is_some_and(|e| e.is_no_such_key()) => {
+                return Ok(None)
+            }
+            Err(err) => return Err(AppError::Storage(format!("get_object failed: {err}"))),
+        };
+        let bytes = object
+            .body
+            .collect()
+            .await
+            .map_err(|e| AppError::Storage(format!("get_object body failed: {e}")))?;
+        Ok(Some(bytes.into_bytes().to_vec()))
+    }
+
     async fn delete_prefix(&self, prefix: &str) -> Result<(), AppError> {
         let mut token: Option<String> = None;
         loop {

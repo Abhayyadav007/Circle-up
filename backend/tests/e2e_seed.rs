@@ -160,6 +160,15 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
         creators * 2
     );
     assert_eq!(count(&pool, "SELECT count(*) FROM posts").await, creators);
+    // Seeded posts come with image variants, like posts created via the API.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM posts WHERE image_thumb_key IS NOT NULL AND image_medium_key IS NOT NULL"
+        )
+        .await,
+        creators
+    );
     assert!(count(&pool, "SELECT count(*) FROM follows").await > 0);
     assert!(count(&pool, "SELECT count(*) FROM likes").await > 0);
     assert!(
