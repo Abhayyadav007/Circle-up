@@ -16,6 +16,7 @@
 pub mod auth;
 pub mod comments;
 pub mod feed;
+pub mod live;
 pub mod follows;
 pub mod likes;
 pub mod pods;
