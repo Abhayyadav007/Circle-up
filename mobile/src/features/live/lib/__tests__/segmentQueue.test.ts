@@ -138,4 +138,23 @@ describe("segment queue", () => {
     await q.flush(1000);
     expect(q.stats().lastSuccessAt).not.toBeNull();
   });
+
+  it("flags_networkDown_after_a_thrown_network_error_and_clears_it_on_success", async () => {
+    const { q } = harness(["net", 200]);
+    const seen: boolean[] = [];
+    q.subscribe((s) => seen.push(s.networkDown));
+    q.enqueue(seg(0));
+    await q.flush(1000);
+    expect(seen).toContain(true);
+    expect(q.stats().networkDown).toBe(false);
+  });
+
+  it("a_5xx_is_not_a_network_outage", async () => {
+    const { q } = harness([503, 200]);
+    const seen: boolean[] = [];
+    q.subscribe((s) => seen.push(s.networkDown));
+    q.enqueue(seg(0));
+    await q.flush(1000);
+    expect(seen).not.toContain(true);
+  });
 });

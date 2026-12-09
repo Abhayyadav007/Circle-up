@@ -1,6 +1,6 @@
 import { shouldAutoEnd, streamHealth } from "../health";
 
-const base = { pending: 0, lastSuccessAt: 1_000, fatal: null, failures: 0, uploaded: 1 };
+const base = { networkDown: false, pending: 0, lastSuccessAt: 1_000, fatal: null, failures: 0, uploaded: 1 };
 const at = (now: number, over: object = {}, online = true) =>
   streamHealth({ ...base, ...over }, { online, now, startedAt: 0 });
 
@@ -10,6 +10,9 @@ describe("streamHealth", () => {
   });
   it("is_offline_without_a_connection_regardless_of_backlog", () => {
     expect(at(5_000, { pending: 0 }, false).level).toBe("offline");
+  });
+  it("is_offline_when_the_last_upload_attempt_hit_a_network_error", () => {
+    expect(at(5_000, { pending: 2, networkDown: true }).level).toBe("offline");
   });
   it("is_degraded_above_8_pending_segments", () => {
     expect(at(5_000, { pending: 9 }).level).toBe("degraded");

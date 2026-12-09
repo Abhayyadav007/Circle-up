@@ -17,6 +17,8 @@ export type QueueStats = {
   /** Total failed attempts (network errors + retryable statuses). */
   failures: number;
   lastSuccessAt: number | null;
+  /** True while the most recent attempt failed without any HTTP response (no connectivity). */
+  networkDown: boolean;
   /** Set when the queue stopped for good (e.g. 403/404/413). */
   fatal: string | null;
 };
@@ -49,7 +51,7 @@ export function createSegmentQueue(opts: QueueOptions) {
   let online = opts.online ?? true;
   let stopped = false;
   let running = false;
-  const stats: QueueStats = { pending: 0, uploaded: 0, failures: 0, lastSuccessAt: null, fatal: null };
+  const stats: QueueStats = { pending: 0, uploaded: 0, failures: 0, lastSuccessAt: null, networkDown: false, fatal: null };
 
   const snapshot = (): QueueStats => ({ ...stats, pending: queue.length });
   const emit = () => listeners.forEach((l) => l(snapshot()));
@@ -68,6 +70,7 @@ export function createSegmentQueue(opts: QueueOptions) {
         } catch {
           status = 0;
         }
+        stats.networkDown = status === 0;
         if ((status >= 200 && status < 300) || status === 409) {
           queue.shift();
           attempt = 0;

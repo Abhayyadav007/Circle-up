@@ -14,7 +14,7 @@ export function streamHealth(
   ctx: { online: boolean; now: number; startedAt: number },
 ): Health {
   if (stats.fatal) return { level: "failed", label: stats.fatal };
-  if (!ctx.online) return { level: "offline", label: "Offline — reconnecting…" };
+  if (!ctx.online || stats.networkDown) return { level: "offline", label: "Offline — reconnecting…" };
   const since = ctx.now - (stats.lastSuccessAt ?? ctx.startedAt);
   if (stats.pending > 0 && since > STALL_MS) return { level: "stalled", label: "Upload stalled" };
   if (stats.pending > DEGRADED_BACKLOG) return { level: "degraded", label: "Connection slow" };
