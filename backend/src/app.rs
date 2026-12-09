@@ -44,7 +44,9 @@ pub fn router(state: AppState) -> Router {
         .merge(features::follows::routes::router())
         .merge(features::feed::routes::router())
         .merge(features::search::routes::router())
-        .merge(features::videos::routes::router());
+        .merge(features::videos::routes::router())
+        .merge(features::views::routes::router())
+        .merge(features::studio::routes::router());
 
     Router::new()
         .route("/", get(root))
