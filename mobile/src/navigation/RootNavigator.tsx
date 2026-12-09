@@ -5,6 +5,13 @@ import { ActivityIndicator, View } from "react-native";
 import { LoginScreen } from "@/features/auth/screens/LoginScreen";
 import { SignupScreen } from "@/features/auth/screens/SignupScreen";
 import { PostDetailScreen } from "@/features/post/screens/PostDetailScreen";
+import { AnalyticsScreen } from "@/features/studio/screens/AnalyticsScreen";
+import { CommentsScreen } from "@/features/studio/screens/CommentsScreen";
+import { ContentScreen } from "@/features/studio/screens/ContentScreen";
+import { CustomizationScreen } from "@/features/studio/screens/CustomizationScreen";
+import { DashboardScreen } from "@/features/studio/screens/DashboardScreen";
+import { PlaceholderScreen } from "@/features/studio/screens/PlaceholderScreen";
+import { SettingsScreen } from "@/features/studio/screens/SettingsScreen";
 import { ProfileScreen } from "@/features/profile/screens/ProfileScreen";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/theme";
@@ -41,6 +48,21 @@ export function RootNavigator() {
               name="UserProfile"
               component={ProfileScreen}
               options={{ title: "Profile" }}
+            />
+            <Stack.Screen name="StudioDashboard" component={DashboardScreen} options={{ title: "Dashboard" }} />
+            <Stack.Screen name="StudioContent" component={ContentScreen} options={{ title: "Content" }} />
+            <Stack.Screen name="StudioAnalytics" component={AnalyticsScreen} options={{ title: "Analytics" }} />
+            <Stack.Screen name="StudioComments" component={CommentsScreen} options={{ title: "Comments" }} />
+            <Stack.Screen
+              name="StudioCustomization"
+              component={CustomizationScreen}
+              options={{ title: "Customization" }}
+            />
+            <Stack.Screen name="StudioSettings" component={SettingsScreen} options={{ title: "Settings" }} />
+            <Stack.Screen
+              name="StudioPlaceholder"
+              component={PlaceholderScreen}
+              options={({ route }) => ({ title: route.params.title })}
             />
           </>
         ) : (
