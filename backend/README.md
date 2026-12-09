@@ -41,6 +41,8 @@ sqlx migrate add <name>                     # new migration file
   target dir instead of a `target/` per checkout, and skip incremental
   artifacts when disk is tight:
   `export CARGO_TARGET_DIR=$HOME/.cache/circleup-target CARGO_INCREMENTAL=0`.
+  Caveat: two worktrees building at the same time overwrite each other's
+  binaries there (`target/debug/seed`), which can make `e2e_seed` flaky.
 - **Test databases.** Integration tests need `DATABASE_URL` (in
   `backend/.env`) pointing at a database you can wipe, e.g.
   `createdb circleup_test_<you>`. Never point tests at your dev database.

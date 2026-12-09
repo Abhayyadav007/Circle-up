@@ -88,6 +88,12 @@ private/unlisted rows (already tested in `e2e_privacy`); new tests also assert
 no `/media/s/` URL or raw `videos/<id>/` key of a hidden video ever appears in
 any listing body.
 
+**Added during implementation:** the transcoding worker downloads upload
+sources over HTTP when storage is a remote `/media` server; sources are never
+public, so it signs those download URLs with a 15-minute get token
+(`Worker::with_media_signer`, wired in `video_pipeline::spawn`). R2 is
+unaffected (it uses its own presigned URLs).
+
 ## API changes
 
 | endpoint | change |
@@ -131,3 +137,13 @@ If-Range match/mismatch, If-None-Match 304; unicode/huge Range header.
   restrictive direction mid-window (≤ TTL). Public→private immediately breaks
   plain URLs.
 - Posts have no visibility, so their images are always public.
+- Studio's `avatar_key`/`banner_key` are validated as object keys but not as
+  belonging to the user. Pointing one at someone's private video media does
+  not leak it (plain `/media` reads of that key are still 403), it only shows
+  a broken image.
+- `PATCH /profiles/me` still accepts a raw `avatar_url` (legacy / Google
+  pictures); `avatar_key` wins when both are set.
+- Dev environment: with one shared `CARGO_TARGET_DIR`, a concurrent build of
+  the same crate from another worktree can replace `target/debug/seed` while
+  `e2e_seed` runs, so that test can run another branch's seeder (seen once
+  overnight; passed on re-run). Use a per-branch target dir when this matters.
