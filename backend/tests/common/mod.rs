@@ -4,6 +4,7 @@
 //! * [`catalog`]: deterministic personas, titles, comments and view schedules.
 //! * [`harness`]: [`harness::E2e`], the real router + Postgres (private schema)
 //!   + local storage + real transcoding worker, with client-flow helpers.
+//! * [`pods_catalog`] / [`pods`]: mock pods content, API helpers, [`pods::PodWorld`].
 //! * [`world`]: [`world::MockWorld`], a populated world built through the API.
 //!
 //! `media.rs` and `catalog.rs` are `std`-only and are also compiled into the
@@ -14,4 +15,6 @@
 pub mod catalog;
 pub mod harness;
 pub mod media;
+pub mod pods;
+pub mod pods_catalog;
 pub mod world;

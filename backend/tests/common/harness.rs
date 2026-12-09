@@ -110,6 +110,18 @@ impl E2e {
         Self::with_config(media, |_| {}).await
     }
 
+    /// A harness for tests that never transcode (pods, auth, ...): ffmpeg is
+    /// not required.
+    pub async fn bare() -> Self {
+        Self::bare_with(|_| {}).await
+    }
+
+    /// [`E2e::bare`] with a config hook.
+    pub async fn bare_with(adjust: impl FnOnce(&mut Config)) -> Self {
+        let media = MockMedia::new("/nonexistent/ffmpeg", std::env::temp_dir());
+        Self::with_config(media, adjust).await
+    }
+
     /// Like [`E2e::new`], with a hook to adjust the config (e.g. limits).
     pub async fn with_config(media: MockMedia, adjust: impl FnOnce(&mut Config)) -> Self {
         Self::build(media, adjust, |root| {
