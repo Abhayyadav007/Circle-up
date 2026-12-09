@@ -7,6 +7,7 @@ use axum::{
 
 use crate::core::auth::current_user::CurrentUser;
 use crate::core::error::AppError;
+use crate::core::media_access::{self, MediaAccess};
 use crate::core::pagination::{Cursor, Page, PageParams};
 use crate::core::state::AppState;
 use crate::core::storage::StorageService;
@@ -62,7 +63,7 @@ pub async fn dashboard(
         recent_content: recent
             .into_iter()
             .take(DASHBOARD_ITEMS as usize)
-            .map(|r| content_item(r, storage))
+            .map(|r| content_item(r, &state))
             .collect(),
         latest_comments: comments
             .into_iter()
@@ -97,8 +98,7 @@ pub async fn content(
     )
     .await?;
 
-    let storage = state.storage().as_ref();
-    let items: Vec<ContentItem> = rows.into_iter().map(|r| content_item(r, storage)).collect();
+    let items: Vec<ContentItem> = rows.into_iter().map(|r| content_item(r, &state)).collect();
     Ok(Json(Page::build(items, limit, |i| Cursor {
         created_at: i.created_at,
         id: i.id,
@@ -116,7 +116,6 @@ pub async fn analytics(
     let series = repository::daily_series(db, user.id, days).await?;
     let top = repository::top_content(db, user.id, days, TOP_CONTENT_ITEMS).await?;
 
-    let storage = state.storage().as_ref();
     Ok(Json(AnalyticsResponse {
         totals: RangeTotals {
             views: totals.views,
@@ -137,7 +136,11 @@ pub async fn analytics(
                 id: t.id,
                 kind: t.kind,
                 title: t.title,
-                thumbnail_url: t.thumbnail_key.map(|k| storage.get_url(&k)),
+                thumbnail_url: t.thumbnail_key.map(|k| {
+                    let access =
+                        media_access::for_video(t.id, Some(&t.visibility), Some(&t.status));
+                    state.media_url(&k, &access)
+                }),
                 views: t.views,
                 watch_time_ms: t.watch_time_ms,
             })
@@ -204,19 +207,27 @@ pub async fn update_settings(
 
 // ---------------------------------------------------------------- mapping --
 
-fn content_item(row: ContentRow, storage: &dyn StorageService) -> ContentItem {
+/// Studio rows are the signed-in creator's own content, so restricted
+/// thumbnails are signed for them.
+fn content_item(row: ContentRow, state: &AppState) -> ContentItem {
     let is_video = row.kind != "post";
+    let access = if is_video {
+        media_access::for_video(row.id, row.visibility.as_deref(), row.status.as_deref())
+    } else {
+        MediaAccess::Public
+    };
     ContentItem {
         id: row.id,
         kind: row.kind,
         title: row.title,
         status: row.status,
         visibility: row.visibility,
-        thumbnail_url: row.media_key.map(|k| storage.get_url(&k)),
+        thumbnail_url: row.media_key.map(|k| state.media_url(&k, &access)),
+        // Post images are public (posts have no visibility).
         image_variants: ImageVariants::from_keys(
             row.image_thumb_key.as_deref(),
             row.image_medium_key.as_deref(),
-            |k| storage.get_url(k),
+            |k| state.storage().get_url(k),
         ),
         created_at: row.created_at,
         published_at: row.published_at,

@@ -62,8 +62,10 @@ Migration block 0060-0069: **none needed** (privacy is derived from existing
 | anything else (`posts/…`, `avatars/…`, `banners/…`, `live/…`, …) | public |
 | `s/<token>/<key>` | verify token for `<key>` (op `get`), then serve `<key>` |
 
-Denials are `403` (missing/invalid/expired/wrong-scope token); a missing
-object is `404`. Restricted responses use `Cache-Control: private,
+Denials are `403` (missing/invalid/expired/wrong-scope token). A missing
+object is `404` on plain reads whatever its prefix (checked first, so existing
+tests that probe deletion keep their meaning; this only reveals whether an
+unguessable uuid key exists). Restricted responses use `Cache-Control: private,
 max-age=<remaining token lifetime>` so shared caches never keep them; public
 ones keep `public, max-age=31536000, immutable`.
 

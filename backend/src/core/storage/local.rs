@@ -159,6 +159,14 @@ impl StorageService for LocalStorage {
         Ok(Some(buf))
     }
 
+    fn signed_read_url(&self, key: &str, token: &str) -> Option<String> {
+        Some(format!("{}/media/s/{token}/{key}", self.public_url))
+    }
+
+    fn signed_upload_url(&self, key: &str, token: &str) -> Option<String> {
+        Some(format!("{}/media/s/{token}/{key}", self.public_url))
+    }
+
     fn serves_media(&self) -> bool {
         true
     }

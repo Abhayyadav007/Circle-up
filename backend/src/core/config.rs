@@ -39,6 +39,9 @@ pub struct Config {
     pub ffmpeg_path: String,
     pub ffprobe_path: String,
     pub worker_poll_secs: u64,
+    /// Lifetime of signed `/media` URLs for private/unlisted media
+    /// (`MEDIA_TOKEN_TTL_SECS`, default 1 hour).
+    pub media_token_ttl_secs: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -224,6 +227,7 @@ impl Config {
             ffmpeg_path: opt("FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()),
             ffprobe_path: opt("FFPROBE_PATH").unwrap_or_else(|| "ffprobe".into()),
             worker_poll_secs: parse_or("WORKER_POLL_SECS", 5)?,
+            media_token_ttl_secs: parse_or("MEDIA_TOKEN_TTL_SECS", 3600)?,
         })
     }
 }

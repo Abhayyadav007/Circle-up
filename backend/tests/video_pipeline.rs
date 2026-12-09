@@ -21,6 +21,7 @@ use axum::http::{Request, StatusCode};
 use circleup_backend::app;
 use circleup_backend::core::config::Config;
 use circleup_backend::core::error::AppError;
+use circleup_backend::core::media_token::MediaOp;
 use circleup_backend::core::state::AppState;
 use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::{PresignedUpload, StorageService};
@@ -193,6 +194,7 @@ impl Harness {
 
     fn worker(&self, processor: Arc<dyn VideoProcessor>) -> Worker {
         Worker::new(self.pool().clone(), self.storage.clone(), processor)
+            .with_media_signer(self.state.media_signer().clone())
     }
 
     async fn request(&self, method: &str, uri: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) {
@@ -244,7 +246,14 @@ impl Harness {
     async fn uploaded_video(&self, fixture_name: &str) -> (Uuid, String) {
         let key = format!("videos/sources/{}.mp4", Uuid::new_v4());
         let bytes = std::fs::read(fixture(fixture_name)).unwrap();
-        let (status, _) = self.request("PUT", &format!("/media/{key}"), bytes).await;
+        // Uploads to `/media` need a signed, exact-key put token.
+        let token =
+            self.state
+                .media_signer()
+                .sign(MediaOp::Put, &key, chrono::Utc::now().timestamp() + 60);
+        let (status, _) = self
+            .request("PUT", &format!("/media/s/{token}/{key}"), bytes)
+            .await;
         assert_eq!(status, StatusCode::OK, "upload through router");
         (self.queued_video(&key).await, key)
     }
@@ -768,6 +777,10 @@ impl StorageService for RemoteStorage {
     }
     fn get_url(&self, key: &str) -> String {
         format!("{}/media/{key}", self.base)
+    }
+    // A remote `/media` server: upload sources are only readable signed.
+    fn signed_read_url(&self, key: &str, token: &str) -> Option<String> {
+        Some(format!("{}/media/s/{token}/{key}", self.base))
     }
     async fn delete(&self, key: &str) -> Result<(), AppError> {
         self.inner.delete(key).await

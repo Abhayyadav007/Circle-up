@@ -9,19 +9,65 @@ use axum::{
 
 use crate::core::error::AppError;
 use crate::core::http_range::{self, RangeOutcome};
-use crate::core::state::AppState;
+use crate::core::media_access;
+use crate::core::media_token::MediaOp;
+use crate::core::state::{now_unix, AppState};
 
 /// Cache policy for public, immutable objects (segments, thumbnails, images).
 pub const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable";
 
-/// `GET`/`HEAD /media/{*key}`.
+/// A `/media/{*path}` path: `s/<token>/<key>` (signed) or a plain `<key>`.
+fn split_signed(path: &str) -> (Option<&str>, &str) {
+    match path
+        .strip_prefix("s/")
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((token, key)) => (Some(token), key),
+        None => (None, path),
+    }
+}
+
+/// Check a signed path's token for `op` on its key; the token's expiry.
+fn verify(state: &AppState, token: &str, op: MediaOp, key: &str) -> Result<i64, AppError> {
+    state
+        .media_signer()
+        .verify(token, op, key, now_unix())
+        .map_err(|_| AppError::Forbidden)
+}
+
+/// `GET`/`HEAD /media/{*key}` and `/media/s/{token}/{*key}`.
+///
+/// Plain reads of restricted media (non-public videos, upload sources) are
+/// `403`; signed reads need a valid `get` token covering the key and are
+/// cached privately for at most the token's remaining lifetime.
 pub async fn get_media(
     State(state): State<AppState>,
     method: Method,
     headers: HeaderMap,
-    Path(key): Path<String>,
+    Path(path): Path<String>,
 ) -> Response {
-    serve(&state, &method, &headers, &key, PUBLIC_CACHE.to_string()).await
+    let (token, key) = split_signed(&path);
+    let cache = match token {
+        Some(token) => match verify(&state, token, MediaOp::Get, key) {
+            Ok(expires_at) => format!("private, max-age={}", (expires_at - now_unix()).max(0)),
+            Err(err) => return err.into_response(),
+        },
+        None => {
+            // Missing objects are 404 whatever their prefix; only existing
+            // restricted ones are refused.
+            match state.storage().stat(key).await {
+                Ok(Some(_)) => {}
+                Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+                Err(err) => return err.into_response(),
+            }
+            match media_access::requires_token(state.db(), key).await {
+                Ok(false) => PUBLIC_CACHE.to_string(),
+                Ok(true) => return AppError::Forbidden.into_response(),
+                Err(err) => return err.into_response(),
+            }
+        }
+    };
+    serve(&state, &method, &headers, key, cache).await
 }
 
 /// Serve `key` honouring `Range`, `If-Range` and `If-None-Match`. Only the
@@ -105,23 +151,27 @@ fn etag_matches(list: &str, etag: &str) -> bool {
         .any(|t| t == "*" || t == etag)
 }
 
-/// `PUT /media/{*key}`: accept a client upload for the local-disk backend
-/// (stands in for a presigned R2 PUT).
+/// `PUT /media/s/{token}/{*key}`: accept a client upload for the local-disk
+/// backend (stands in for a presigned R2 PUT). The token is an exact-key
+/// `put` token from `POST /videos/uploads` or `POST /posts/uploads`; plain
+/// `PUT /media/{key}` is refused.
 pub async fn put_media(
     State(state): State<AppState>,
-    Path(key): Path<String>,
+    Path(path): Path<String>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, AppError> {
     if !state.storage().serves_media() {
         return Err(AppError::NotFound("route"));
     }
+    let (token, key) = split_signed(&path);
+    verify(&state, token.ok_or(AppError::Forbidden)?, MediaOp::Put, key)?;
     let content_type = header_str(&headers, header::CONTENT_TYPE)
         .unwrap_or("application/octet-stream")
         .to_string();
     state
         .storage()
-        .upload(&key, &content_type, body.to_vec())
+        .upload(key, &content_type, body.to_vec())
         .await?;
     Ok(StatusCode::OK)
 }
@@ -129,6 +179,17 @@ pub async fn put_media(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_paths_split_into_token_and_key() {
+        assert_eq!(
+            split_signed("s/tok/videos/a/b.ts"),
+            (Some("tok"), "videos/a/b.ts")
+        );
+        assert_eq!(split_signed("videos/a/b.ts"), (None, "videos/a/b.ts"));
+        assert_eq!(split_signed("s/onlytoken"), (None, "s/onlytoken"));
+        assert_eq!(split_signed("posts/s/x.jpg"), (None, "posts/s/x.jpg"));
+    }
 
     #[test]
     fn if_none_match_accepts_lists_weak_tags_and_star() {

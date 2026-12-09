@@ -35,7 +35,7 @@ macro_rules! setup {
     };
 }
 
-fn h<'a>(res: &'a Raw, name: header::HeaderName) -> &'a str {
+fn h(res: &Raw, name: header::HeaderName) -> &str {
     res.headers
         .get(&name)
         .unwrap_or_else(|| panic!("missing {name}"))

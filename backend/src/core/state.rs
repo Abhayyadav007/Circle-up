@@ -15,8 +15,10 @@ use crate::core::db;
 use crate::core::error::AppError;
 use crate::core::rate_limit::RateLimiter;
 use crate::core::realtime::{InProcessHub, RealtimeHub};
+use crate::core::media_access::MediaAccess;
+use crate::core::media_token::{MediaOp, MediaSigner};
 use crate::core::storage::{
-    hybrid::HybridStorage, local::LocalStorage, r2::R2Storage, StorageService,
+    hybrid::HybridStorage, local::LocalStorage, r2::R2Storage, PresignedUpload, StorageService,
 };
 
 #[derive(Clone)]
@@ -30,6 +32,7 @@ struct Inner {
     realtime: Arc<dyn RealtimeHub>,
     /// Pod message sends per (user, channel).
     pod_message_limiter: RateLimiter<(Uuid, Uuid)>,
+    media_signer: MediaSigner,
 }
 
 impl AppState {
@@ -63,6 +66,7 @@ impl AppState {
         storage: Arc<dyn StorageService>,
         auth_providers: AuthProviderRegistry,
     ) -> Self {
+        let media_signer = MediaSigner::new(&config.jwt.secret, config.media_token_ttl_secs);
         let pod_message_limiter = RateLimiter::new(
             config.pods.msg_rate_count,
             Duration::from_secs(config.pods.msg_rate_window_secs),
@@ -74,6 +78,7 @@ impl AppState {
             auth_providers,
             realtime: Arc::new(InProcessHub::default()),
             pod_message_limiter,
+            media_signer,
         }))
     }
 
@@ -101,6 +106,50 @@ impl AppState {
     pub fn pod_message_limiter(&self) -> &RateLimiter<(Uuid, Uuid)> {
         &self.0.pod_message_limiter
     }
+
+    pub fn media_signer(&self) -> &MediaSigner {
+        &self.0.media_signer
+    }
+
+    /// The URL a client should use for stored object `key`. Restricted media
+    /// gets a short-lived signed `/media/s/<token>/<key>` URL when this server
+    /// serves the object; otherwise (public, or only on R2) the storage URL.
+    /// Callers must only ask for restricted URLs on behalf of viewers who may
+    /// see the content.
+    pub fn media_url(&self, key: &str, access: &MediaAccess) -> String {
+        let storage = self.storage();
+        match access {
+            MediaAccess::Public => storage.get_url(key),
+            MediaAccess::Restricted { scope } => {
+                let expires_at = now_unix() + self.0.media_signer.ttl_secs() as i64;
+                let token = self.0.media_signer.sign(MediaOp::Get, scope, expires_at);
+                storage
+                    .signed_read_url(key, &token)
+                    .unwrap_or_else(|| storage.get_url(key))
+            }
+        }
+    }
+
+    /// A presigned upload for `key`. For uploads to this server's own `/media`
+    /// route the URL carries an exact-key `put` token (unsigned PUTs are
+    /// refused); R2 presigned URLs are returned as is.
+    pub async fn presign_upload(
+        &self,
+        key: &str,
+        content_type: &str,
+    ) -> Result<PresignedUpload, AppError> {
+        let mut upload = self.storage().presign_upload(key, content_type).await?;
+        let expires_at = now_unix() + upload.expires_in as i64;
+        let token = self.0.media_signer.sign(MediaOp::Put, key, expires_at);
+        if let Some(url) = self.storage().signed_upload_url(key, &token) {
+            upload.url = url;
+        }
+        Ok(upload)
+    }
+}
+
+pub fn now_unix() -> i64 {
+    chrono::Utc::now().timestamp()
 }
 
 /// Construct the storage backend selected by [`StorageConfig::backend`].

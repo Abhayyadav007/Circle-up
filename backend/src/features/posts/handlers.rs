@@ -34,10 +34,7 @@ pub async fn create_upload_url(
         _ => "webp",
     };
     let key = build_key(&format!("posts/{}", user.id), ext);
-    let presigned = state
-        .storage()
-        .presign_upload(&key, &body.content_type)
-        .await?;
+    let presigned = state.presign_upload(&key, &body.content_type).await?;
     Ok(Json(presigned))
 }
 

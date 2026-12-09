@@ -130,6 +130,18 @@ pub trait StorageService: Send + Sync {
         }))
     }
 
+    /// `/media/s/<token>/<key>` on this server when it serves `key` itself
+    /// (for signed reads of restricted media); `None` otherwise.
+    fn signed_read_url(&self, _key: &str, _token: &str) -> Option<String> {
+        None
+    }
+
+    /// `/media/s/<token>/<key>` when uploads of `key` go to this server's
+    /// `PUT /media` route; `None` for backends with their own presigning.
+    fn signed_upload_url(&self, _key: &str, _token: &str) -> Option<String> {
+        None
+    }
+
     /// Whether this backend accepts uploads at `PUT /media/{key}` (local dev).
     fn serves_media(&self) -> bool {
         false
