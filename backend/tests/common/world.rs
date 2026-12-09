@@ -136,8 +136,9 @@ impl MockWorld {
         let history_reel = catalog::view_schedule(22, 28, reel_ms);
         let viewers = [v1.id, v2.id, v3.id];
         for (i, view) in history_video.iter().enumerate() {
-            // Mix signed-in and anonymous historic viewers.
-            let viewer = (i % 4 != 3).then(|| viewers[i % viewers.len()]);
+            // Mix signed-in and anonymous historic viewers. Today's history is
+            // anonymous so it never falls inside a real viewer's dedupe window.
+            let viewer = (view.days_ago > 0 && i % 4 != 3).then(|| viewers[i % viewers.len()]);
             e.backdated_view(ava_video, viewer, *view).await;
         }
         for view in &history_reel {
