@@ -21,4 +21,9 @@ export const queryKeys = {
   followers: (username: string) => ["followers", username] as const,
   following: (username: string) => ["following", username] as const,
   search: (term: string) => ["search", term] as const,
+  videos: (q: string) => ["videos", "grid", q] as const,
+  reels: () => ["videos", "reels"] as const,
+  video: (id: string) => ["videos", "one", id] as const,
+  videoComments: (id: string) => ["videos", "comments", id] as const,
+  commentReplies: (commentId: string) => ["videos", "replies", commentId] as const,
 };

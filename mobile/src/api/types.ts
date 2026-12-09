@@ -31,6 +31,10 @@ export type CommentView = {
   body: string;
   created_at: string;
   author: { id: string; username: string; avatar_url: string | null };
+  /** Top-level comment this replies to; null for top-level comments. */
+  parent_id?: string | null;
+  /** Number of replies (always 0 for a reply). */
+  reply_count?: number;
   can_delete: boolean;
 };
 
@@ -120,3 +124,8 @@ export type CreateVideoUploadResponse = {
   upload_headers: [string, string][];
   expires_in: number;
 };
+/** `POST /videos/{id}/views` response. */
+export type RecordViewResponse = { counted: boolean };
+
+/** `POST|DELETE /videos/{id}/like` response. */
+export type VideoLikeResponse = { liked: boolean; like_count: number };
