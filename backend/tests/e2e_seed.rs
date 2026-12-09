@@ -1,0 +1,267 @@
+//! Runs the real `seed` binary against a private schema of the test database
+//! (`--schema seed_<random>`, dropped afterwards), and
+//! checks the safety switches, the seeded world, and `--reset`.
+//!
+//! Run with: `cargo test --test e2e_seed`
+
+mod common;
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+use common::catalog;
+use common::harness::{base_config, Scratch};
+use sqlx::{Executor, PgPool};
+use uuid::Uuid;
+
+fn seed(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_seed"))
+        .args(args)
+        .output()
+        .expect("run seed binary")
+}
+
+fn text(out: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+fn files_under(dir: &Path) -> usize {
+    let mut n = 0;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = entry.path();
+        n += if p.is_dir() { files_under(&p) } else { 1 };
+    }
+    n
+}
+
+/// A private schema of the test database for the seeder, dropped afterwards.
+struct SeedSchema {
+    url: String,
+    name: String,
+}
+
+impl SeedSchema {
+    async fn create() -> Self {
+        let url = base_config().database_url;
+        let pool = PgPool::connect(&url).await.unwrap();
+        let current: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_ne!(current, "circleup", "never seed the main dev database");
+        // Extensions live in `public`; make sure they exist (serialized).
+        let mut tx = pool.begin().await.unwrap();
+        tx.execute("SELECT pg_advisory_xact_lock(7000001)")
+            .await
+            .unwrap();
+        tx.execute("CREATE EXTENSION IF NOT EXISTS citext SCHEMA public")
+            .await
+            .unwrap();
+        tx.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        pool.close().await;
+        let name = format!("seed_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        SeedSchema { url, name }
+    }
+
+    /// A pool that sees the seeded schema.
+    async fn pool(&self) -> PgPool {
+        let schema = self.name.clone();
+        sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .after_connect(move |conn, _| {
+                let sql = format!("SET search_path TO {schema}, public");
+                Box::pin(async move {
+                    conn.execute(sql.as_str()).await?;
+                    Ok(())
+                })
+            })
+            .connect(&self.url)
+            .await
+            .unwrap()
+    }
+
+    async fn drop(self) {
+        let pool = PgPool::connect(&self.url).await.unwrap();
+        let _ = pool
+            .execute(format!("DROP SCHEMA IF EXISTS {} CASCADE", self.name).as_str())
+            .await;
+        pool.close().await;
+    }
+}
+
+async fn count(pool: &PgPool, sql: &str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+#[test]
+fn seed_refuses_without_explicit_url_and_yes() {
+    let out = seed(&[]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(text(&out).contains("--database-url"));
+    let out = seed(&["--database-url", "postgres://nobody@127.0.0.1:1/none"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(text(&out).contains("--yes"));
+}
+
+#[tokio::test]
+async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
+    let _ffmpeg = require_ffmpeg!();
+    let db = SeedSchema::create().await;
+    let media = Scratch::new("seed-media");
+    let dir = media.path().to_str().unwrap();
+    let base = [
+        "--database-url",
+        db.url.as_str(),
+        "--yes",
+        "--media-dir",
+        dir,
+        "--schema",
+        db.name.as_str(),
+    ];
+
+    let out = seed(&base);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(!text(&out).contains(&db.url), "never prints the raw URL");
+
+    let pool = db.pool().await;
+    // A real (non-mock) user who must survive every reset.
+    sqlx::query("INSERT INTO users (username, email, password_hash) VALUES ('realuser', 'real@example.com', 'x')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let personas = catalog::PERSONAS.len() as i64;
+    let creators = catalog::creators().count() as i64;
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM users WHERE email LIKE '%@mock.circleup.test'"
+        )
+        .await,
+        personas
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos WHERE status = 'ready'").await,
+        creators * 4
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos WHERE status <> 'ready'").await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos WHERE kind = 'reel'").await,
+        creators * 2
+    );
+    assert_eq!(count(&pool, "SELECT count(*) FROM posts").await, creators);
+    assert!(count(&pool, "SELECT count(*) FROM follows").await > 0);
+    assert!(count(&pool, "SELECT count(*) FROM likes").await > 0);
+    assert!(
+        count(
+            &pool,
+            "SELECT count(*) FROM comments WHERE parent_id IS NOT NULL"
+        )
+        .await
+            > 0
+    );
+    // Replies are one level deep.
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM comments c JOIN comments p ON c.parent_id = p.id WHERE p.parent_id IS NOT NULL").await,
+        0
+    );
+    // 28 distinct UTC days of views, none in the future.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(DISTINCT (created_at AT TIME ZONE 'UTC')::date) FROM video_views"
+        )
+        .await,
+        28
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM video_views WHERE created_at > now()"
+        )
+        .await,
+        0
+    );
+    // Sources were deleted after transcoding; outputs exist on disk.
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM videos WHERE source_key IS NOT NULL"
+        )
+        .await,
+        0
+    );
+    let seeded_files = files_under(media.path());
+    assert!(seeded_files > 0);
+
+    // Seeded users can sign in with the mock password.
+    let hash: String =
+        sqlx::query_scalar("SELECT password_hash FROM users WHERE username = 'mock_ava'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(circleup_backend::core::auth::password::verify(catalog::MOCK_PASSWORD, &hash).unwrap());
+
+    // Seeding twice without --reset refuses.
+    let out = seed(&base);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("--reset"));
+
+    // --reset re-seeds to the same shape and leaves the real user alone.
+    let mut reset = base.to_vec();
+    reset.push("--reset");
+    let out = seed(&reset);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM users WHERE email LIKE '%@mock.circleup.test'"
+        )
+        .await,
+        personas
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos").await,
+        creators * 4
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM users WHERE username = 'realuser'"
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        files_under(media.path()),
+        seeded_files,
+        "old files removed, not piled up"
+    );
+
+    // --reset-only removes every mock row and file.
+    let mut only = base.to_vec();
+    only.push("--reset-only");
+    let out = seed(&only);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM users").await,
+        1,
+        "only the real user remains"
+    );
+    assert_eq!(count(&pool, "SELECT count(*) FROM videos").await, 0);
+    assert_eq!(count(&pool, "SELECT count(*) FROM video_views").await, 0);
+    assert_eq!(files_under(media.path()), 0, "all mock files deleted");
+
+    pool.close().await;
+    db.drop().await;
+}

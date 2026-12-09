@@ -9,6 +9,12 @@ description = "Circleup API — Axum + SQLx + PostgreSQL, vertical-slice archite
 name = "circleup-backend"
 path = "src/main.rs"
 
+# Dev-only mock data seeder (see src/bin/seed.rs); refuses to run without
+# an explicit --database-url and --yes.
+[[bin]]
+name = "seed"
+path = "src/bin/seed.rs"
+
 [lib]
 name = "circleup_backend"
 path = "src/lib.rs"
