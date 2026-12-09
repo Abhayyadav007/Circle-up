@@ -4,6 +4,8 @@ import { useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/components/ui";
+import { storesApi } from "@/features/stores/api/storesApi";
+import type { Product } from "@/features/stores/api/types";
 import { ProductSheet } from "@/features/stores/components/ProductSheet";
 import type { RootStackParamList } from "@/navigation/types";
 import { colors, radius, spacing } from "@/theme";
@@ -25,7 +27,7 @@ export const resetReportedImpressions = () => reported.clear();
  */
 export function SponsoredBar({ sponsored }: { sponsored: Sponsored }) {
   const nav = useContext(NavigationContext) as NativeStackNavigationProp<RootStackParamList> | undefined;
-  const [sheet, setSheet] = useState(false);
+  const [product, setProduct] = useState<Product | null>(null);
   const { serve_id: serveId } = sponsored;
 
   useEffect(() => {
@@ -34,10 +36,18 @@ export function SponsoredBar({ sponsored }: { sponsored: Sponsored }) {
     adsApi.impression(serveId).catch(() => undefined);
   }, [serveId]);
 
+  function openStore() {
+    nav?.navigate("Store", { storeId: sponsored.store.id });
+  }
+
   function onCta() {
     adsApi.click(serveId).catch(() => undefined);
-    if (sponsored.product) setSheet(true);
-    else if (sponsored.store) nav?.navigate("Store", { storeId: sponsored.store.id });
+    if (!sponsored.product) return openStore();
+    // The ad carries a slim product; the sheet needs the full one. Fall back to the store page.
+    storesApi
+      .getProduct(sponsored.product.id)
+      .then(setProduct)
+      .catch(openStore);
   }
 
   const label = ctaLabel(sponsored.cta);
@@ -45,7 +55,7 @@ export function SponsoredBar({ sponsored }: { sponsored: Sponsored }) {
     <View style={styles.bar}>
       <View style={styles.text}>
         <Text variant="caption" color="textSecondary">
-          Sponsored
+          {sponsored.label || "Sponsored"}
         </Text>
         <Text variant="bodyStrong" numberOfLines={2}>
           {sponsored.headline}
@@ -57,10 +67,10 @@ export function SponsoredBar({ sponsored }: { sponsored: Sponsored }) {
         </Text>
       </Pressable>
       <ProductSheet
-        product={sheet ? (sponsored.product ?? null) : null}
-        onClose={() => setSheet(false)}
+        product={product}
+        onClose={() => setProduct(null)}
         onViewStore={(storeId) => {
-          setSheet(false);
+          setProduct(null);
           nav?.navigate("Store", { storeId });
         }}
       />

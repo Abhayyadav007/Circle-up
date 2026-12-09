@@ -34,12 +34,13 @@ export function makeCampaign(o: Partial<Campaign> = {}): Campaign {
 }
 
 export const makeSponsored = (o: Partial<Sponsored> = {}): Sponsored => ({
+  label: "Sponsored",
   serve_id: "sv1",
   campaign_id: "c1",
   creative_id: "cr1",
   headline: "Our mugs",
   cta: "shop_now",
-  store: { id: "s1", name: "Ada's Shop" },
+  store: { id: "s1", name: "Ada's Shop", logo_url: null },
   product: null,
   ...o,
 });

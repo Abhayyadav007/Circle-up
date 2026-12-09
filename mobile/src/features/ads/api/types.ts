@@ -3,7 +3,6 @@
  * never money. `Sponsored` follows docs/superpowers/specs/2026-12-10-stores-ads-design.md (its nested
  * store/product shapes are not in a backend DTO yet; kept permissive).
  */
-import type { Product } from "@/features/stores/api/types";
 
 export type Objective = "views" | "clicks";
 export type CampaignStatus = "active" | "paused" | "archived";
@@ -95,13 +94,30 @@ export type CampaignStats = {
   days: DayStats[];
 };
 
-/** Attached to feed/reel/video items the server chose to serve as ads. */
+export type SponsorProduct = {
+  id: string;
+  title: string;
+  price_minor: number;
+  currency: string;
+  external_url: string;
+};
+
+/** Attached to feed/reel/video items served as ads (backend ads/dto.rs `SponsoredInfo`). */
 export type Sponsored = {
+  /** Always "Sponsored": must be shown. */
+  label: string;
   serve_id: string;
   campaign_id: string;
   creative_id: string;
   headline: string;
   cta: string;
-  store?: { id: string; name: string; logo_url?: string | null } | null;
-  product?: Product | null;
+  store: { id: string; name: string; logo_url: string | null };
+  product: SponsorProduct | null;
+};
+
+/** Response of `POST /ads/serves/{id}/impression|click`. */
+export type AdEvent = {
+  recorded: boolean;
+  charged: number;
+  destination: { product_id: string; url: string } | null;
 };

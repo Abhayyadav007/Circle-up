@@ -2,6 +2,7 @@ import { apiClient } from "@/api/client";
 import type { Page } from "@/api/types";
 
 import type {
+  AdEvent,
   Campaign,
   CampaignStats,
   CreateCampaignInput,
@@ -33,6 +34,6 @@ export const adsApi = {
   stats: (id: string, range: StatsRange) =>
     apiClient.get<CampaignStats>(`/ads/campaigns/${id}/stats`, { params: { range } }).then((r) => r.data),
 
-  impression: (serveId: string) => apiClient.post(`/ads/serves/${serveId}/impression`).then(() => undefined),
-  click: (serveId: string) => apiClient.post(`/ads/serves/${serveId}/click`).then(() => undefined),
+  impression: (serveId: string) => apiClient.post<AdEvent>(`/ads/serves/${serveId}/impression`).then((r) => r.data),
+  click: (serveId: string) => apiClient.post<AdEvent>(`/ads/serves/${serveId}/click`).then((r) => r.data),
 };

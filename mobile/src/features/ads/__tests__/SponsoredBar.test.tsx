@@ -54,11 +54,26 @@ describe("<SponsoredBar />", () => {
     expect(navigate).toHaveBeenCalledWith("Store", { storeId: "s1" });
   });
 
-  it("cta_with_a_product_opens_the_product_sheet_instead", async () => {
-    renderWithProviders(ui(makeSponsored({ product: makeProduct() })));
+  const slim = { id: "p1", title: "Blue mug", price_minor: 49900, currency: "INR", external_url: "https://shop.example/mug" };
+
+  it("cta_with_a_product_loads_it_and_opens_the_product_sheet", async () => {
+    http.on("GET", "/products/p1", makeProduct());
+    renderWithProviders(ui(makeSponsored({ product: slim })));
     fireEvent.press(screen.getByLabelText("Shop now"));
     expect(await screen.findByText("Holds coffee")).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("if_the_product_cannot_be_loaded_it_falls_back_to_the_store_page", async () => {
+    http.fail("GET", "/products/p1", 404);
+    renderWithProviders(ui(makeSponsored({ product: slim })));
+    fireEvent.press(screen.getByLabelText("Shop now"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("Store", { storeId: "s1" }));
+  });
+
+  it("shows_the_servers_label", () => {
+    renderWithProviders(ui(makeSponsored({ label: "Sponsored" })));
+    expect(screen.getByText("Sponsored")).toBeTruthy();
   });
 
   it("unknown_cta_values_fall_back_to_a_generic_label", () => {
@@ -66,10 +81,10 @@ describe("<SponsoredBar />", () => {
     expect(screen.getByLabelText("Learn more")).toBeTruthy();
   });
 
-  it("without_a_store_or_product_cta_still_records_the_click", async () => {
-    renderWithProviders(ui(makeSponsored({ store: null, product: null })));
+  it("a_failing_click_request_still_opens_the_store", async () => {
+    http.fail("POST", "/ads/serves/sv1/click", 500);
+    renderWithProviders(ui());
     fireEvent.press(screen.getByLabelText("Shop now"));
-    await waitFor(() => expect(http.callsTo("POST", "/ads/serves/sv1/click")).toHaveLength(1));
-    expect(navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("Store", { storeId: "s1" }));
   });
 });
