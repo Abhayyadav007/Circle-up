@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { storesApi } from "../api/storesApi";
 import type {
@@ -80,4 +80,20 @@ export function usePutTags(target: TagTarget, id: string) {
     mutationFn: (tags: TagInput[]) => storesApi.putTags(target, id, tags),
     onSuccess: (items) => qc.setQueryData(storeKeys.tags(target, id), items),
   });
+}
+
+/** Products from all of my stores (first page of each; stores are capped at 10 per user). */
+export function useMyProducts() {
+  const stores = useMyStores();
+  const queries = useQueries({
+    queries: stores.stores.map((s) => ({
+      queryKey: storeKeys.products(s.id),
+      queryFn: () => storesApi.listProducts(s.id),
+    })),
+  });
+  return {
+    isLoading: stores.isLoading || queries.some((q) => q.isLoading),
+    hasStores: stores.stores.length > 0,
+    products: queries.flatMap((q) => q.data?.items ?? []),
+  };
 }
