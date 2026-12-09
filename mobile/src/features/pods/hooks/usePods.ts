@@ -67,3 +67,11 @@ export function useCreatePod() {
     onSuccess: () => qc.invalidateQueries({ queryKey: podKeys.all }),
   });
 }
+
+export function useLeavePod(podId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => podsApi.leave(podId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: podKeys.all }),
+  });
+}
