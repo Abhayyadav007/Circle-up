@@ -346,6 +346,14 @@ async fn seed(
                     catalog::pick(&catalog::VIDEO_TITLES, variant as usize),
                 )
             };
+            // Media-privacy demo: the first creator's last long video is
+            // unlisted and the second's private (signed /media URLs only).
+            let last_video = kind == "video" && n + 1 == VIDEOS_PER_CREATOR;
+            let visibility = match (last_video, ci) {
+                (true, 0) => "unlisted",
+                (true, 1) => "private",
+                _ => "public",
+            };
             let id = Uuid::new_v4();
             let source_key = format!("videos/{creator}/{id}/source.mp4");
             storage
@@ -359,7 +367,7 @@ async fn seed(
                     kind,
                     title,
                     description: "Seeded mock content.",
-                    visibility: Some("public"),
+                    visibility: Some(visibility),
                     source_key: &source_key,
                 },
             )
