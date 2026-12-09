@@ -18,7 +18,7 @@ jest.mock("../api/googleSignIn", () => ({
 }));
 
 const navigate = jest.fn();
-const loginProps = { navigation: { navigate } } as never;
+const loginProps = { navigation: { navigate } } as unknown as React.ComponentProps<typeof LoginScreen>;
 
 beforeEach(() => {
   http.reset();
@@ -29,7 +29,7 @@ beforeEach(() => {
 describe("<LoginScreen />", () => {
   it("submits_email_and_password_and_signs_in", async () => {
     http.on("POST", "/auth/login", tokenPairWire);
-    const { UNSAFE_getAllByType } = renderWithProviders(<LoginScreen {...(loginProps as object)} {...({} as never)} />);
+    const { UNSAFE_getAllByType } = renderWithProviders(<LoginScreen {...loginProps} />);
     const [email, password] = UNSAFE_getAllByType(TextInput);
     fireEvent.changeText(email!, "a@b.c");
     fireEvent.changeText(password!, "pw");
@@ -40,20 +40,20 @@ describe("<LoginScreen />", () => {
 
   it("shows_the_server_message_on_bad_credentials", async () => {
     http.fail("POST", "/auth/login", 401, "Invalid email or password");
-    renderWithProviders(<LoginScreen {...(loginProps as object)} {...({} as never)} />);
+    renderWithProviders(<LoginScreen {...loginProps} />);
     fireEvent.press(screen.getByText("Log in"));
     expect(await screen.findByText("Invalid email or password")).toBeTruthy();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
   });
 
   it("shows_the_google_error_when_google_sign_in_is_unavailable", async () => {
-    renderWithProviders(<LoginScreen {...(loginProps as object)} {...({} as never)} />);
+    renderWithProviders(<LoginScreen {...loginProps} />);
     fireEvent.press(screen.getByLabelText("Continue with Google"));
     expect(await screen.findByText(/development build/)).toBeTruthy();
   });
 
   it("create_account_navigates_to_signup", () => {
-    renderWithProviders(<LoginScreen {...(loginProps as object)} {...({} as never)} />);
+    renderWithProviders(<LoginScreen {...loginProps} />);
     fireEvent.press(screen.getByText("Create an account"));
     expect(navigate).toHaveBeenCalledWith("Signup");
   });
@@ -64,21 +64,21 @@ describe("<SignupScreen />", () => {
     http.on("POST", "/auth/signup", () => {
       throw { status: 422, ...errorBody("validation", "Bad input", [{ field: "email", message: "Email is invalid" }]).error };
     });
-    renderWithProviders(<SignupScreen {...({} as never)} />);
+    renderWithProviders(<SignupScreen {...({} as object)} />);
     fireEvent.press(screen.getByText("Sign up"));
     expect(await screen.findByText("Email is invalid")).toBeTruthy();
   });
 
   it("shows_a_general_error_when_there_are_no_field_errors", async () => {
     http.fail("POST", "/auth/signup", 409, "Username taken");
-    renderWithProviders(<SignupScreen {...({} as never)} />);
+    renderWithProviders(<SignupScreen {...({} as object)} />);
     fireEvent.press(screen.getByText("Sign up"));
     expect(await screen.findByText("Username taken")).toBeTruthy();
   });
 
   it("successful_signup_authenticates", async () => {
     http.on("POST", "/auth/signup", tokenPairWire);
-    renderWithProviders(<SignupScreen {...({} as never)} />);
+    renderWithProviders(<SignupScreen {...({} as object)} />);
     fireEvent.press(screen.getByText("Sign up"));
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
   });
