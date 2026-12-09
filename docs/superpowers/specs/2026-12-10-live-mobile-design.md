@@ -46,3 +46,22 @@ bottom records what was changed after reading it.
 - End pressed twice; end while uploads pending; end fails (retry button).
 - Permission denied; empty/oversized/unicode title; chat empty, duplicate pages, unicode, 4000+ char draft rejected locally.
 - Stream already ended when opening the watch page (shows VOD/ended state); 404; expired token (client refresh handled in apiClient).
+
+## Provisional contract (used because the partner doc did not exist after the 40 min wait)
+The backend worktree had no commits/files for live after 40 minutes. To keep moving, ALL wire shapes live in
+`features/live/api/types.ts` + `liveApi.ts` and the fixtures in `src/test/fixtures/live.ts`; reconciling is a
+local edit. Assumed (from the brief's endpoint list):
+| Call | Shape |
+|---|---|
+| `POST /live/streams` `{title, description?}` | 201 `LiveStreamDto` |
+| `GET /live/streams?cursor&limit` (live now) | `Page<LiveStreamDto>` |
+| `GET /live/streams/{id}` | `LiveStreamDto` |
+| `POST /live/streams/{id}/end` | `LiveStreamDto` (status `ended`, `video_id` set) |
+| `PUT /live/streams/{id}/segments/{seq}` raw body | 2xx stored; 409 already received; 4xx fatal; 5xx/network retry |
+| `GET /live/streams/{id}/chat?since&limit` | `Page<LiveChatMessage>`; `next_cursor` is the next `since` |
+| `POST /live/streams/{id}/chat` `{body}` | `LiveChatMessage` |
+| `DELETE /live/streams/{id}/chat/{messageId}` | 204 (owner only) |
+| `POST /live/streams/{id}/heartbeat` | `{viewer_count}` |
+`LiveStreamDto`: id, author{id,username,display_name,avatar_url}, title, description, status `live|ended`,
+viewer_count, started_at, ended_at|null, hls_url|null, thumbnail_url|null, video_id|null.
+`LiveChatMessage`: id, body, created_at, author{id,username,avatar_url}, can_delete.
