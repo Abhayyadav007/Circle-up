@@ -74,9 +74,10 @@ describe("optimistic sending", () => {
   it("removeLocal_drops_it", () => {
     expect(removeLocal(base(), "n1").map((x) => x.id)).toEqual(["m1"]);
   });
-  it("an_unconfirmed_local_message_sorts_by_its_own_time", () => {
-    const out = mergeMessages(base(), [m(5)]);
-    expect(out.map((x) => x.id)).toEqual(["m1", "m5", "local:n1"]);
+  it("unconfirmed_local_messages_stay_pinned_below_server_messages_even_with_a_skewed_clock", () => {
+    const skewed = addOptimistic([m(1)], { nonce: "n2", body: "x", channelId: "c1", author: makePodUser(), now: "2000-01-01T00:00:00Z" });
+    expect(mergeMessages(skewed, [m(5)]).map((x) => x.id)).toEqual(["m1", "m5", "local:n2"]);
+    expect(mergeMessages(base(), [m(5)]).map((x) => x.id)).toEqual(["m1", "m5", "local:n1"]);
   });
 });
 

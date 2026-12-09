@@ -11,8 +11,15 @@ const LOCAL = "local:";
 export const isLocal = (m: { id: string }) => m.id.startsWith(LOCAL);
 const t = (iso: string) => Date.parse(iso);
 
+const byTimeThenId = (a: ChatMessage, b: ChatMessage) =>
+  t(a.created_at) - t(b.created_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Server messages by (created_at, id); unconfirmed local messages stay pinned below them,
+ * so a skewed device clock can never wedge a pending message into the middle of history.
+ */
 function sortMessages(list: ChatMessage[]): ChatMessage[] {
-  return [...list].sort((a, b) => t(a.created_at) - t(b.created_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...list.filter((m) => !isLocal(m)).sort(byTimeThenId), ...list.filter(isLocal).sort(byTimeThenId)];
 }
 
 /** Upsert `incoming` into `existing`: dedupe by id, swap optimistic copies, never go back in time. */
