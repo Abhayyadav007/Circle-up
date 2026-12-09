@@ -19,6 +19,14 @@ export type RootStackParamList = {
   Tabs: NavigatorScreenParams<MainTabParamList>;
   PostDetail: { postId: string };
   UserProfile: { username: string };
+  // Studio (Account tab)
+  StudioDashboard: undefined;
+  StudioContent: undefined;
+  StudioAnalytics: undefined;
+  StudioComments: undefined;
+  StudioCustomization: undefined;
+  StudioSettings: undefined;
+  StudioPlaceholder: { title: string; project: string };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<
