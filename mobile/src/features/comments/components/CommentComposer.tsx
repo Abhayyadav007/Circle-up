@@ -7,16 +7,18 @@ import { spacing } from "@/theme";
 export function CommentComposer({
   onSubmit,
   pending,
+  placeholder = "Add a comment…",
 }: {
   onSubmit: (body: string) => void;
   pending?: boolean;
+  placeholder?: string;
 }) {
   const [text, setText] = useState("");
 
   return (
     <View style={styles.row}>
       <View style={styles.input}>
-        <Input placeholder="Add a comment…" value={text} onChangeText={setText} />
+        <Input placeholder={placeholder} value={text} onChangeText={setText} />
       </View>
       <Button
         label="Post"

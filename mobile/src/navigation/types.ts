@@ -38,6 +38,8 @@ export type RootStackParamList = {
     sizeBytes: number | null;
     durationMs: number | null;
   };
+  Watch: { videoId: string };
+  Reels: { startId?: string };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<
