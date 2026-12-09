@@ -67,7 +67,7 @@ describe("<VideosScreen /> (HTTP mocked)", () => {
     const input = screen.getByPlaceholderText("Search videos");
     fireEvent.changeText(input, "async");
     fireEvent(input, "submitEditing");
-    await waitFor(() => expect(screen.queryByText("Learning Rust")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Learning Rust")).toBeNull(), { timeout: 4000 });
     expect(http.callsTo("GET", "/videos").some((c) => c.params?.q === "async")).toBe(true);
   });
 

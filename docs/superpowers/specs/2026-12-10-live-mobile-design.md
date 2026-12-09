@@ -65,3 +65,10 @@ local edit. Assumed (from the brief's endpoint list):
 `LiveStreamDto`: id, author{id,username,display_name,avatar_url}, title, description, status `live|ended`,
 viewer_count, started_at, ended_at|null, hls_url|null, thumbnail_url|null, video_id|null.
 `LiveChatMessage`: id, body, created_at, author{id,username,avatar_url}, can_delete.
+
+## Known gaps / decisions after implementation
+- Contract is provisional (backend doc never appeared during the build); reconcile `features/live/api/types.ts`,
+  `liveApi.ts`, the 409/4xx meaning in `segmentQueue`, and `ContentItem.was_live`.
+- No keep-awake (expo-keep-awake is not a declared dependency) and no background recording: screen must stay on.
+- A tiny gap between consecutive `recordAsync` chunks is inherent to the chunk-loop approach.
+- Chat draft limit 500 chars (local), chat poll 2 s, heartbeat 15 s.
