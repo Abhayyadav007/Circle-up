@@ -28,4 +28,7 @@ pub fn router() -> Router<AppState> {
             post(handlers::add_creative),
         )
         .route("/ads/creatives/{id}", delete(handlers::deactivate_creative))
+        .route("/ads/campaigns/{id}/stats", get(handlers::campaign_stats))
+        .route("/ads/serves/{id}/impression", post(handlers::impression))
+        .route("/ads/serves/{id}/click", post(handlers::click))
 }

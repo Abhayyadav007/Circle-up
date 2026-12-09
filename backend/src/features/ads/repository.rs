@@ -503,3 +503,40 @@ pub async fn deactivate_creative(pool: &PgPool, owner: Uuid, id: Uuid) -> Result
     .await?;
     Ok(found.is_some())
 }
+
+// ---------------------------------------------------------------- stats --
+
+/// One row per UTC day for the last `days` days (zeros included), oldest
+/// first. `None` if the campaign is not `owner`'s.
+pub async fn daily_stats(
+    pool: &PgPool,
+    owner: Uuid,
+    campaign: Uuid,
+    days: i32,
+) -> Result<Option<Vec<super::dto::DayStats>>, AppError> {
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM campaigns WHERE id = $1 AND owner_id = $2")
+            .bind(campaign)
+            .bind(owner)
+            .fetch_optional(pool)
+            .await?;
+    if found.is_none() {
+        return Ok(None);
+    }
+    let rows = sqlx::query_as::<_, super::dto::DayStats>(
+        r#"SELECT g.day::date AS day,
+                  COALESCE(s.impressions, 0) AS impressions,
+                  COALESCE(s.clicks, 0) AS clicks,
+                  COALESCE(s.spend, 0) AS spend
+             FROM generate_series((now() AT TIME ZONE 'UTC')::date - ($2 - 1),
+                                  (now() AT TIME ZONE 'UTC')::date,
+                                  interval '1 day') AS g(day)
+             LEFT JOIN campaign_daily_stats s ON s.campaign_id = $1 AND s.day = g.day::date
+            ORDER BY g.day"#,
+    )
+    .bind(campaign)
+    .bind(days)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(rows))
+}

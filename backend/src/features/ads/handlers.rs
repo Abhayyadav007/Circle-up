@@ -17,11 +17,14 @@ use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
 
 use super::dto::{
-    CampaignDto, CampaignStore, CreateCampaignRequest, CreativeDto, CreditsDto, GrantRequest,
-    PricesDto, UpdateCampaignRequest,
+    CampaignDto, CampaignStatsDto, CampaignStore, CreateCampaignRequest, CreativeDto, CreditsDto,
+    EventDto, GrantRequest, PricesDto, StatsParams, StatsTotals, UpdateCampaignRequest,
 };
-use super::policy::{self as p, Budget, CreativeInput, DeliveryFacts, Objective, CREATIVES_MAX};
+use super::policy::{
+    self as p, Budget, CreativeInput, DeliveryFacts, EventKind, Objective, CREATIVES_MAX,
+};
 use super::repository::{self as repo, CampaignPatch, CampaignRow, CreativeRow};
+use super::serving;
 
 // -------------------------------------------------------------- credits --
 
@@ -267,4 +270,80 @@ fn creative_view(c: CreativeRow) -> CreativeDto {
         active: c.active,
         created_at: c.created_at,
     }
+}
+
+// ---------------------------------------------------------------- stats --
+
+pub async fn campaign_stats(
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Query(params): Query<StatsParams>,
+    State(state): State<AppState>,
+) -> Result<Json<CampaignStatsDto>, AppError> {
+    let range = params.range.unwrap_or_else(|| "7d".into());
+    let days = match range.as_str() {
+        "7d" => 7,
+        "28d" => 28,
+        "90d" => 90,
+        _ => return Err(AppError::bad_request("range must be 7d, 28d or 90d")),
+    };
+    let days_rows = repo::daily_stats(state.db(), user.id, id, days)
+        .await?
+        .ok_or(AppError::NotFound("campaign"))?;
+    let (impressions, clicks, spend) = days_rows.iter().fold((0, 0, 0), |(i, c, s), d| {
+        (i + d.impressions, c + d.clicks, s + d.spend)
+    });
+    let ctr = if impressions > 0 {
+        clicks as f64 / impressions as f64
+    } else {
+        0.0
+    };
+    Ok(Json(CampaignStatsDto {
+        campaign_id: id,
+        range,
+        totals: StatsTotals {
+            impressions,
+            clicks,
+            spend,
+            ctr,
+        },
+        days: days_rows,
+    }))
+}
+
+// --------------------------------------------------------------- events --
+
+pub async fn impression(
+    user: CurrentUser,
+    Path(serve): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<Json<EventDto>, AppError> {
+    track(&state, user.id, serve, EventKind::Impression).await
+}
+
+pub async fn click(
+    user: CurrentUser,
+    Path(serve): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<Json<EventDto>, AppError> {
+    track(&state, user.id, serve, EventKind::Click).await
+}
+
+async fn track(
+    state: &AppState,
+    viewer: Uuid,
+    serve: Uuid,
+    kind: EventKind,
+) -> Result<Json<EventDto>, AppError> {
+    Ok(Json(
+        serving::record_event(
+            state.db(),
+            &state.config().ads,
+            viewer,
+            serve,
+            kind,
+            Utc::now(),
+        )
+        .await?,
+    ))
 }

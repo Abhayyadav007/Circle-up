@@ -10,6 +10,7 @@ use crate::core::auth::current_user::MaybeUser;
 use crate::core::error::AppError;
 use crate::core::pagination::{Cursor, Page, PageParams};
 use crate::core::state::AppState;
+use crate::features::ads::{dto::WithSponsor, serving};
 use crate::features::posts::handlers::view as post_view;
 use crate::features::video_feeds;
 use crate::features::videos::handlers::view as video_view;
@@ -21,7 +22,7 @@ pub async fn home(
     MaybeUser(viewer): MaybeUser,
     Query(params): Query<PageParams>,
     State(state): State<AppState>,
-) -> Result<Json<Page<FeedItem>>, AppError> {
+) -> Result<Json<Page<WithSponsor<FeedItem>>>, AppError> {
     let limit = params.limit();
     let viewer = viewer.map(|v| v.id);
     let refs = repository::home_refs(state.db(), viewer, params.decode_cursor()?, limit).await?;
@@ -46,11 +47,14 @@ pub async fn home(
         )
         .collect();
     let ids: Vec<Uuid> = refs.items.iter().map(|r| r.id).collect();
+    let items = order_by_ids(&ids, items, |item| match item {
+        FeedItem::Post(card) => card.post.id,
+        FeedItem::Video(video) => video.id,
+    });
+    // Sponsored item for signed-in viewers. See `ads::serving`.
+    let ad = serving::feed_ad(&state, viewer, &ids).await;
     Ok(Json(Page {
-        items: order_by_ids(&ids, items, |item| match item {
-            FeedItem::Post(card) => card.post.id,
-            FeedItem::Video(video) => video.id,
-        }),
+        items: serving::mix(items, ad),
         next_cursor: refs.next_cursor,
     }))
 }

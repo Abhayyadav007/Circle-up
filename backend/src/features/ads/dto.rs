@@ -116,3 +116,71 @@ pub struct CampaignStatsDto {
     pub totals: StatsTotals,
     pub days: Vec<DayStats>,
 }
+
+// ------------------------------------------------------------- serving --
+
+#[derive(Debug, Serialize)]
+pub struct SponsorStore {
+    pub id: Uuid,
+    pub name: String,
+    pub logo_url: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SponsorProduct {
+    pub id: Uuid,
+    pub title: String,
+    pub price_minor: i64,
+    pub currency: String,
+    pub external_url: String,
+}
+
+/// The `sponsored` block on a sponsored card. Post the impression/click to
+/// `/ads/serves/{serve_id}/impression|click`.
+#[derive(Debug, Serialize)]
+pub struct SponsoredInfo {
+    /// Always `"Sponsored"`: clients must show it.
+    pub label: &'static str,
+    pub serve_id: Uuid,
+    pub campaign_id: Uuid,
+    pub creative_id: Uuid,
+    pub headline: String,
+    pub cta: String,
+    pub store: SponsorStore,
+    pub product: Option<SponsorProduct>,
+}
+
+/// A list item that may be sponsored. Organic items serialize exactly like
+/// `T` (no `sponsored` key), so existing clients are unaffected.
+#[derive(Debug, Serialize)]
+pub struct WithSponsor<T> {
+    #[serde(flatten)]
+    pub item: T,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sponsored: Option<SponsoredInfo>,
+}
+
+impl<T> WithSponsor<T> {
+    pub fn organic(item: T) -> Self {
+        Self {
+            item,
+            sponsored: None,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Destination {
+    pub product_id: Uuid,
+    pub url: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EventDto {
+    /// False when this kind was already recorded for the serve.
+    pub recorded: bool,
+    /// Test credits charged by this call (0 if free, duplicate or over budget).
+    pub charged: i64,
+    /// Where a click should go (the creative's product), if any.
+    pub destination: Option<Destination>,
+}

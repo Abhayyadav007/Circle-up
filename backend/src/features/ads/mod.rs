@@ -7,3 +7,4 @@ pub mod handlers;
 pub mod policy;
 pub mod repository;
 pub mod routes;
+pub mod serving;
