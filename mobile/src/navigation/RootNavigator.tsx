@@ -1,3 +1,11 @@
+import { AdsScreen } from "@/features/ads/screens/AdsScreen";
+import { CampaignStatsScreen } from "@/features/ads/screens/CampaignStatsScreen";
+import { CreateCampaignScreen } from "@/features/ads/screens/CreateCampaignScreen";
+import { StoreScreen } from "@/features/stores/screens/StoreScreen";
+import { StudioProductScreen } from "@/features/stores/screens/StudioProductScreen";
+import { StudioStoreScreen } from "@/features/stores/screens/StudioStoreScreen";
+import { StudioStoresScreen } from "@/features/stores/screens/StudioStoresScreen";
+import { TagProductsScreen } from "@/features/stores/screens/TagProductsScreen";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { ActivityIndicator, View } from "react-native";
@@ -75,6 +83,14 @@ export function RootNavigator() {
               component={PlaceholderScreen}
               options={({ route }) => ({ title: route.params.title })}
             />
+            <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Store" }} />
+            <Stack.Screen name="StudioStores" component={StudioStoresScreen} options={{ title: "Stores" }} />
+            <Stack.Screen name="StudioStore" component={StudioStoreScreen} options={{ title: "Manage store" }} />
+            <Stack.Screen name="StudioProduct" component={StudioProductScreen} options={{ title: "Product" }} />
+            <Stack.Screen name="StudioTagProducts" component={TagProductsScreen} options={{ title: "Tag products" }} />
+            <Stack.Screen name="StudioAds" component={AdsScreen} options={{ title: "Ads" }} />
+            <Stack.Screen name="StudioCreateCampaign" component={CreateCampaignScreen} options={{ title: "New campaign" }} />
+            <Stack.Screen name="StudioCampaignStats" component={CampaignStatsScreen} options={{ title: "Campaign stats" }} />
             <Stack.Screen name="CreatePost" component={CreatePostScreen} options={{ title: "New post" }} />
             <Stack.Screen name="Record" component={RecordScreen} options={{ headerShown: false }} />
             <Stack.Screen name="CreateDetails" component={DetailsScreen} options={{ title: "Details" }} />

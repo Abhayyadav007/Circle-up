@@ -18,7 +18,9 @@ type StudioRoute =
   | "StudioAnalytics"
   | "StudioComments"
   | "StudioCustomization"
-  | "StudioSettings";
+  | "StudioSettings"
+  | "StudioStores"
+  | "StudioAds";
 
 type Section = { label: string; route: StudioRoute } | { label: string; placeholder: string };
 
@@ -29,6 +31,8 @@ const SECTIONS: Section[] = [
   { label: "Comments", route: "StudioComments" },
   { label: "Customization", route: "StudioCustomization" },
   { label: "Settings", route: "StudioSettings" },
+  { label: "Stores", route: "StudioStores" },
+  { label: "Ads", route: "StudioAds" },
   { label: "Earn", placeholder: "Wallet and earnings (project 5)" },
   { label: "Live", placeholder: "Live streaming (project 2)" },
   { label: "Subtitles", placeholder: "a later project" },
