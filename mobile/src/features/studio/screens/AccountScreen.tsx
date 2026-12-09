@@ -12,9 +12,15 @@ import { QueryError } from "../components/QueryError";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-type Section =
-  | { label: string; route: Exclude<keyof RootStackParamList, "StudioPlaceholder" | "Login" | "Signup" | "Tabs" | "PostDetail" | "UserProfile"> }
-  | { label: string; placeholder: string };
+type StudioRoute =
+  | "StudioDashboard"
+  | "StudioContent"
+  | "StudioAnalytics"
+  | "StudioComments"
+  | "StudioCustomization"
+  | "StudioSettings";
+
+type Section = { label: string; route: StudioRoute } | { label: string; placeholder: string };
 
 const SECTIONS: Section[] = [
   { label: "Dashboard", route: "StudioDashboard" },
