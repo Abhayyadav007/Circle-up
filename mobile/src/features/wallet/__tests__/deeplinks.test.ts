@@ -1,32 +1,39 @@
-import { buildUpiLink } from "../lib/deeplinks";
+import { evmIntent } from "@/test/fixtures";
 
-describe("buildUpiLink", () => {
-  it("builds an upi://pay link with encoded params and a decimal amount", () => {
-    const url = buildUpiLink({
-      payeeAddress: "circleup@testbank",
-      payeeName: "Circleup Test",
-      amountMinor: 12_050,
-      currency: "INR",
-      note: "Top-up ₹ & more",
-      reference: "ref-123",
-    });
-    expect(url.startsWith("upi://pay?")).toBe(true);
-    expect(url).toContain("pa=circleup%40testbank");
-    expect(url).toContain("pn=Circleup%20Test");
-    expect(url).toContain("am=120.50");
-    expect(url).toContain("cu=INR");
-    expect(url).toContain("tn=Top-up%20%E2%82%B9%20%26%20more");
-    expect(url).toContain("tr=ref-123");
+import { baseUnitsToDecimal, cryptoPayLink } from "../lib/deeplinks";
+
+describe("baseUnitsToDecimal", () => {
+  it("converts base units to a decimal string without float error", () => {
+    expect(baseUnitsToDecimal("1000000000", 9)).toBe("1");
+    expect(baseUnitsToDecimal("1500000000", 9)).toBe("1.5");
+    expect(baseUnitsToDecimal("1", 9)).toBe("0.000000001");
+    expect(baseUnitsToDecimal("0", 9)).toBe("0");
   });
-  it("does not let injected params escape encoding", () => {
-    const url = buildUpiLink({
-      payeeAddress: "a@b&am=1",
-      payeeName: "x",
-      amountMinor: 100,
-      currency: "INR",
-      note: "",
-      reference: "r",
-    });
-    expect(url.match(/am=/g)).toHaveLength(1);
+  it("rejects non-numeric input", () => {
+    expect(baseUnitsToDecimal("12abc", 9)).toBeNull();
+    expect(baseUnitsToDecimal("-5", 9)).toBeNull();
+  });
+});
+
+describe("cryptoPayLink", () => {
+  it("builds an EIP-681 style MetaMask link for EVM intents", () => {
+    expect(cryptoPayLink(evmIntent().crypto!)).toBe(
+      "https://metamask.app.link/send/0x000000000000000000000000000000000000dEaD@11155111?value=1000000000000",
+    );
+  });
+  it("builds a Solana Pay link in SOL for Solana intents", () => {
+    expect(
+      cryptoPayLink({
+        chain: "solana",
+        chain_id: "devnet",
+        to: "So1anaAddr111111111111",
+        amount_base_units: "2500000000",
+        unit: "lamports",
+      }),
+    ).toBe("solana:So1anaAddr111111111111?amount=2.5");
+  });
+  it("returns null for malformed amounts or addresses", () => {
+    expect(cryptoPayLink({ ...evmIntent().crypto!, amount_base_units: "x" })).toBeNull();
+    expect(cryptoPayLink({ ...evmIntent().crypto!, to: "0x1&value=9" })).toBeNull();
   });
 });
