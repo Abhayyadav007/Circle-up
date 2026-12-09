@@ -129,3 +129,11 @@ export type RecordViewResponse = { counted: boolean };
 
 /** `POST|DELETE /videos/{id}/like` response. */
 export type VideoLikeResponse = { liked: boolean; like_count: number };
+
+/**
+ * One `/feed` card. Posts carry `kind: "post"` (older servers omit it); reels and
+ * long videos are a `VideoDto` whose own `kind` is "reel" | "video".
+ */
+export type FeedItem = (PostView & { kind?: "post" }) | VideoDto;
+
+export const isVideoItem = (item: FeedItem): item is VideoDto => item.kind === "reel" || item.kind === "video";
