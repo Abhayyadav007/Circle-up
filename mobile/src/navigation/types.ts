@@ -27,6 +27,17 @@ export type RootStackParamList = {
   StudioCustomization: undefined;
   StudioSettings: undefined;
   StudioPlaceholder: { title: string; project: string };
+  // Create flow
+  CreatePost: undefined;
+  Record: { kind: "reel" | "video" };
+  CreateDetails: {
+    kind: "reel" | "video";
+    uri: string;
+    contentType: "video/mp4" | "video/quicktime";
+    /** null when the source could not report it; Details looks it up. */
+    sizeBytes: number | null;
+    durationMs: number | null;
+  };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<

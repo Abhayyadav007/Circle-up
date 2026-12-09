@@ -2,6 +2,9 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { ActivityIndicator, View } from "react-native";
 
+import { DetailsScreen } from "@/features/create/screens/DetailsScreen";
+import { RecordScreen } from "@/features/create/screens/RecordScreen";
+import { CreatePostScreen } from "@/features/post/screens/CreatePostScreen";
 import { LoginScreen } from "@/features/auth/screens/LoginScreen";
 import { SignupScreen } from "@/features/auth/screens/SignupScreen";
 import { PostDetailScreen } from "@/features/post/screens/PostDetailScreen";
@@ -64,6 +67,9 @@ export function RootNavigator() {
               component={PlaceholderScreen}
               options={({ route }) => ({ title: route.params.title })}
             />
+            <Stack.Screen name="CreatePost" component={CreatePostScreen} options={{ title: "New post" }} />
+            <Stack.Screen name="Record" component={RecordScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="CreateDetails" component={DetailsScreen} options={{ title: "Details" }} />
           </>
         ) : (
           <>

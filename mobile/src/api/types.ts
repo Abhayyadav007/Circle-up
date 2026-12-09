@@ -66,3 +66,57 @@ export type PresignedUpload = {
   key: string;
   expires_in: number;
 };
+
+// --- Videos (mirrors backend/src/features/videos/dto.rs) -------------------
+
+export type VideoKind = "reel" | "video";
+export type VideoVisibility = "public" | "unlisted" | "private";
+export type VideoStatus = "uploaded" | "processing" | "ready" | "failed";
+
+export type VideoAuthor = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
+export type VideoDto = {
+  id: string;
+  author: VideoAuthor;
+  kind: VideoKind;
+  title: string;
+  description: string;
+  status: VideoStatus;
+  visibility: VideoVisibility;
+  thumbnail_url: string | null;
+  hls_url: string | null;
+  duration_ms: number | null;
+  width: number | null;
+  height: number | null;
+  published_at: string | null;
+  like_count: number;
+  comment_count: number;
+  view_count: number;
+  viewer_has_liked: boolean;
+};
+
+/** `POST /videos/uploads` body. */
+export type CreateVideoUploadRequest = {
+  kind: VideoKind;
+  title: string;
+  size_bytes: number;
+  duration_ms?: number;
+  content_type?: "video/mp4" | "video/quicktime";
+  description?: string;
+  visibility?: VideoVisibility;
+};
+
+/** `POST /videos/uploads` response (201). `upload_headers` is a list of [name, value] pairs. */
+export type CreateVideoUploadResponse = {
+  video_id: string;
+  source_key: string;
+  upload_url: string;
+  upload_method: "PUT";
+  upload_headers: [string, string][];
+  expires_in: number;
+};
