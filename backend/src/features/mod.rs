@@ -23,3 +23,4 @@ pub mod search;
 pub mod studio;
 pub mod views;
 pub mod videos;
+pub mod video_pipeline;

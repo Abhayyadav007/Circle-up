@@ -33,6 +33,11 @@ pub struct Config {
     pub google_oauth: GoogleOAuthConfig,
     pub storage: StorageConfig,
     pub video: VideoLimits,
+
+    /// Transcoding worker (`features::video_pipeline`): binaries and poll interval.
+    pub ffmpeg_path: String,
+    pub ffprobe_path: String,
+    pub worker_poll_secs: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -154,6 +159,9 @@ impl Config {
                     reel_max_secs: parse_or("REEL_MAX_SECS", d.reel_max_secs)?,
                 }
             },
+            ffmpeg_path: opt("FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()),
+            ffprobe_path: opt("FFPROBE_PATH").unwrap_or_else(|| "ffprobe".into()),
+            worker_poll_secs: parse_or("WORKER_POLL_SECS", 5)?,
         })
     }
 }
