@@ -16,7 +16,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::catalog::{self, PlannedView};
-use super::harness::{E2e, Session};
+use super::harness::{Session, E2e};
 use super::media::Asset;
 use circleup_backend::features::video_pipeline::worker::JobOutcome;
 
@@ -65,13 +65,7 @@ impl MockWorld {
         let v3 = e.signup(&E2e::username("v3")).await;
 
         let ava_reel = e
-            .upload(
-                &ava,
-                "reel",
-                catalog::REEL_TITLES[0],
-                Asset::Reel { variant: 0 },
-                None,
-            )
+            .upload(&ava, "reel", catalog::REEL_TITLES[0], Asset::Reel { variant: 0 }, None)
             .await;
         let ava_video = e
             .upload(
@@ -83,31 +77,13 @@ impl MockWorld {
             )
             .await;
         let ava_unlisted = e
-            .upload(
-                &ava,
-                "video",
-                "Unlisted behind the scenes",
-                Asset::Tiny,
-                Some("unlisted"),
-            )
+            .upload(&ava, "video", "Unlisted behind the scenes", Asset::Tiny, Some("unlisted"))
             .await;
         let ava_private_reel = e
-            .upload(
-                &ava,
-                "reel",
-                "Private draft reel",
-                Asset::Reel { variant: 1 },
-                Some("private"),
-            )
+            .upload(&ava, "reel", "Private draft reel", Asset::Reel { variant: 1 }, Some("private"))
             .await;
         let ben_reel = e
-            .upload(
-                &ben,
-                "reel",
-                catalog::REEL_TITLES[1],
-                Asset::Reel { variant: 2 },
-                None,
-            )
+            .upload(&ben, "reel", catalog::REEL_TITLES[1], Asset::Reel { variant: 2 }, None)
             .await;
         let ava_post = e.create_post(&ava, catalog::POST_CAPTIONS[0], 0).await;
 
@@ -135,7 +111,9 @@ impl MockWorld {
         }
         assert!(e.like_video(&v1, ava_reel).await.is_success());
 
-        let thread = e.comment_video(&v1, ava_video, catalog::COMMENTS[1]).await;
+        let thread = e
+            .comment_video(&v1, ava_video, catalog::COMMENTS[1])
+            .await;
         let ava_reply: Uuid = e.reply(&ava, thread, catalog::REPLIES[1]).await["id"]
             .as_str()
             .unwrap()

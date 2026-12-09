@@ -40,11 +40,13 @@ async fn product(db: &PgPool, store: Uuid) -> Uuid {
 }
 
 async fn post(db: &PgPool, owner: Uuid) -> Uuid {
-    sqlx::query_scalar("INSERT INTO posts (author_id, image_key) VALUES ($1, 'posts/x.jpg') RETURNING id")
-        .bind(owner)
-        .fetch_one(db)
-        .await
-        .unwrap()
+    sqlx::query_scalar(
+        "INSERT INTO posts (author_id, image_key) VALUES ($1, 'posts/x.jpg') RETURNING id",
+    )
+    .bind(owner)
+    .fetch_one(db)
+    .await
+    .unwrap()
 }
 
 #[tokio::test]
@@ -73,29 +75,35 @@ async fn commerce_schema_enforces_invariants() {
     }
 
     // Tags: exactly one target, timecode only for videos, unique per content.
-    assert!(sqlx::query("INSERT INTO product_tags (product_id) VALUES ($1)")
-        .bind(p)
-        .execute(db)
-        .await
-        .is_err());
-    assert!(sqlx::query("INSERT INTO product_tags (product_id, post_id, timecode_ms) VALUES ($1, $2, 10)")
-        .bind(p)
-        .bind(post_id)
-        .execute(db)
-        .await
-        .is_err());
+    assert!(
+        sqlx::query("INSERT INTO product_tags (product_id) VALUES ($1)")
+            .bind(p)
+            .execute(db)
+            .await
+            .is_err()
+    );
+    assert!(sqlx::query(
+        "INSERT INTO product_tags (product_id, post_id, timecode_ms) VALUES ($1, $2, 10)"
+    )
+    .bind(p)
+    .bind(post_id)
+    .execute(db)
+    .await
+    .is_err());
     sqlx::query("INSERT INTO product_tags (product_id, post_id) VALUES ($1, $2)")
         .bind(p)
         .bind(post_id)
         .execute(db)
         .await
         .unwrap();
-    assert!(sqlx::query("INSERT INTO product_tags (product_id, post_id) VALUES ($1, $2)")
-        .bind(p)
-        .bind(post_id)
-        .execute(db)
-        .await
-        .is_err());
+    assert!(
+        sqlx::query("INSERT INTO product_tags (product_id, post_id) VALUES ($1, $2)")
+            .bind(p)
+            .bind(post_id)
+            .execute(db)
+            .await
+            .is_err()
+    );
 
     // Credits can never go negative.
     sqlx::query("INSERT INTO ad_credit_accounts (user_id, balance) VALUES ($1, 5)")
@@ -103,11 +111,13 @@ async fn commerce_schema_enforces_invariants() {
         .execute(db)
         .await
         .unwrap();
-    assert!(sqlx::query("UPDATE ad_credit_accounts SET balance = balance - 6 WHERE user_id = $1")
-        .bind(owner)
-        .execute(db)
-        .await
-        .is_err());
+    assert!(
+        sqlx::query("UPDATE ad_credit_accounts SET balance = balance - 6 WHERE user_id = $1")
+            .bind(owner)
+            .execute(db)
+            .await
+            .is_err()
+    );
 
     // Campaign spend never exceeds its total budget; daily <= total.
     let campaign: Uuid = sqlx::query_scalar(
@@ -119,11 +129,13 @@ async fn commerce_schema_enforces_invariants() {
     .fetch_one(db)
     .await
     .unwrap();
-    assert!(sqlx::query("UPDATE campaigns SET spent_total = 101 WHERE id = $1")
-        .bind(campaign)
-        .execute(db)
-        .await
-        .is_err());
+    assert!(
+        sqlx::query("UPDATE campaigns SET spent_total = 101 WHERE id = $1")
+            .bind(campaign)
+            .execute(db)
+            .await
+            .is_err()
+    );
     assert!(sqlx::query(
         "INSERT INTO campaigns (store_id, owner_id, name, objective, daily_budget, total_budget, starts_at)
          VALUES ($1, $2, 'c', 'views', 200, 100, now())"
@@ -154,8 +166,18 @@ async fn commerce_schema_enforces_invariants() {
     .await
     .unwrap();
     let event = "INSERT INTO ad_events (serve_id, campaign_id, kind) VALUES ($1, $2, 'impression')";
-    sqlx::query(event).bind(serve).bind(campaign).execute(db).await.unwrap();
-    assert!(sqlx::query(event).bind(serve).bind(campaign).execute(db).await.is_err());
+    sqlx::query(event)
+        .bind(serve)
+        .bind(campaign)
+        .execute(db)
+        .await
+        .unwrap();
+    assert!(sqlx::query(event)
+        .bind(serve)
+        .bind(campaign)
+        .execute(db)
+        .await
+        .is_err());
 
     e.finish().await;
 }
