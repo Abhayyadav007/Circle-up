@@ -50,7 +50,8 @@ pub fn router(state: AppState) -> Router {
         .merge(features::studio::routes::router())
         .merge(features::pods::routes::router())
         .merge(features::stores::routes::router())
-        .merge(features::product_tags::routes::router());
+        .merge(features::product_tags::routes::router())
+        .merge(features::ads::routes::router());
 
     Router::new()
         .route("/", get(root))

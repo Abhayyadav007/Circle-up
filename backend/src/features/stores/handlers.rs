@@ -147,6 +147,7 @@ pub async fn archive_store(
     if !repo::archive_store_tx(&mut tx, user.id, id).await? {
         return Err(AppError::NotFound("store"));
     }
+    crate::features::ads::repository::archive_store_campaigns_tx(&mut tx, user.id, id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
