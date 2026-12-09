@@ -19,6 +19,8 @@ pub struct ClaimedJob {
     /// Attempt number of this claim (1-based); the ownership token.
     pub attempt: i32,
     pub source_key: Option<String>,
+    /// `reel` or `video`; decides which duration limit applies.
+    pub kind: String,
 }
 
 /// What to write on the video when a transcode succeeds.
@@ -64,8 +66,8 @@ pub async fn claim(
     let Some((job_id, video_id, attempt)) = claimed else {
         return Ok(None);
     };
-    let source_key: Option<String> = sqlx::query_scalar(
-        "UPDATE videos SET status = 'processing' WHERE id = $1 RETURNING source_key",
+    let (source_key, kind): (Option<String>, String) = sqlx::query_as(
+        "UPDATE videos SET status = 'processing' WHERE id = $1 RETURNING source_key, kind",
     )
     .bind(video_id)
     .fetch_one(&mut *tx)
@@ -77,6 +79,7 @@ pub async fn claim(
         video_id,
         attempt,
         source_key,
+        kind,
     }))
 }
 

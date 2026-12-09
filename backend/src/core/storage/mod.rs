@@ -58,6 +58,13 @@ pub trait StorageService: Send + Sync {
     /// Delete an object. Missing objects are not an error.
     async fn delete(&self, key: &str) -> Result<(), AppError>;
 
+    /// Delete every object whose key starts with `prefix` (e.g. all HLS
+    /// renditions of one video). Missing objects are not an error. Both real
+    /// backends override this; the default no-op only serves test fakes.
+    async fn delete_prefix(&self, _prefix: &str) -> Result<(), AppError> {
+        Ok(())
+    }
+
     /// Read object bytes + content-type. Only implemented by backends that serve
     /// media *through* this server (local dev). R2 serves objects from its own
     /// public domain, so it returns `None` and the `/media` route 404s.

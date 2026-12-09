@@ -873,3 +873,207 @@ async fn claim_skips_a_job_row_locked_by_another_worker() {
 
     h.db.drop().await;
 }
+
+// ------------------------------------------------------------ QA (task 12) --
+
+/// Processor fake whose source reports `duration_ms` (as ffprobe would).
+struct DurationProcessor {
+    duration_ms: i64,
+}
+
+#[async_trait]
+impl VideoProcessor for DurationProcessor {
+    async fn process(&self, _source: &Path, out_dir: &Path) -> Result<ProcessedVideo, AppError> {
+        let manifest = out_dir.join("hls/master.m3u8");
+        std::fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        std::fs::write(&manifest, "#EXTM3U\n").unwrap();
+        let thumbnail = out_dir.join("thumbnail.jpg");
+        std::fs::write(&thumbnail, b"jpg").unwrap();
+        Ok(ProcessedVideo {
+            duration_ms: self.duration_ms,
+            width: 360,
+            height: 640,
+            renditions: ladder_for(360),
+            thumbnail,
+            manifest,
+        })
+    }
+}
+
+impl Harness {
+    async fn set_kind(&self, video: Uuid, kind: &str) {
+        sqlx::query("UPDATE videos SET kind = $2 WHERE id = $1")
+            .bind(video)
+            .bind(kind)
+            .execute(self.pool())
+            .await
+            .unwrap();
+    }
+
+    async fn author_token(&self, video: Uuid) -> String {
+        let author: Uuid = sqlx::query_scalar("SELECT author_id FROM videos WHERE id = $1")
+            .bind(video)
+            .fetch_one(self.pool())
+            .await
+            .unwrap();
+        circleup_backend::core::auth::jwt::JwtService::new(config().jwt)
+            .issue_pair(author)
+            .unwrap()
+            .access_token
+    }
+
+    async fn raw(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+    ) -> (StatusCode, axum::http::HeaderMap) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(t) = token {
+            req = req.header("authorization", format!("Bearer {t}"));
+        }
+        let res = app::router(self.state.clone())
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        (res.status(), res.headers().clone())
+    }
+}
+
+fn files_below(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn reel_longer_than_the_limit_fails_after_probe_and_is_never_published() {
+    // The client may omit (or misreport) duration_ms at upload; the worker
+    // must re-check the real duration (Global Constraints: reels <= 90 s).
+    let h = Harness::new().await;
+    let (id, _) = h.uploaded_video("tiny_240p.mp4").await;
+    h.set_kind(id, "reel").await;
+    let worker = h.worker(Arc::new(DurationProcessor {
+        duration_ms: 120_000,
+    }));
+
+    let outcomes = h.run_to_end(&worker).await;
+
+    assert!(
+        matches!(outcomes.last(), Some(JobOutcome::Failed { .. })),
+        "{outcomes:?}"
+    );
+    let job = h.job(id).await;
+    assert_eq!(job.state, "failed");
+    assert_eq!(
+        job.last_error.as_deref(),
+        Some("Reels can be up to 90 seconds.")
+    );
+    let v = h.video(id).await;
+    assert_eq!(v.status, "failed");
+    assert_eq!(v.hls_manifest_key, None);
+    assert!(
+        files_below(&h._media.path().join(format!("videos/{id}"))).is_empty(),
+        "no renditions may be stored for a rejected upload"
+    );
+
+    h.db.drop().await;
+}
+
+#[tokio::test]
+async fn long_video_over_15_minutes_fails_after_probe() {
+    let h = Harness::new().await;
+    let (id, _) = h.uploaded_video("tiny_240p.mp4").await;
+    let worker = h.worker(Arc::new(DurationProcessor {
+        duration_ms: 15 * 60 * 1000 + 1,
+    }));
+
+    let outcomes = h.run_to_end(&worker).await;
+
+    assert!(matches!(outcomes.last(), Some(JobOutcome::Failed { .. })));
+    assert_eq!(
+        h.job(id).await.last_error.as_deref(),
+        Some("Videos can be up to 15 minutes.")
+    );
+    assert_eq!(h.video(id).await.status, "failed");
+
+    h.db.drop().await;
+}
+
+#[tokio::test]
+async fn reel_at_exactly_the_limit_is_published() {
+    let h = Harness::new().await;
+    let (id, _) = h.uploaded_video("tiny_240p.mp4").await;
+    h.set_kind(id, "reel").await;
+    let worker = h.worker(Arc::new(DurationProcessor {
+        duration_ms: 90_000,
+    }));
+
+    let outcome = worker.run_once().await.unwrap();
+
+    assert!(matches!(outcome, Some(JobOutcome::Ready { .. })), "{outcome:?}");
+    assert_eq!(h.video(id).await.duration_ms, Some(90_000));
+
+    h.db.drop().await;
+}
+
+#[tokio::test]
+async fn deleting_a_ready_video_removes_every_rendition_from_storage() {
+    let h = Harness::new().await;
+    let (id, _) = h.uploaded_video("tiny_240p.mp4").await;
+    let outcome = h.worker(fake()).run_once().await.unwrap();
+    assert!(matches!(outcome, Some(JobOutcome::Ready { .. })));
+    let dir = h._media.path().join(format!("videos/{id}"));
+    assert!(dir.join("hls/360p/seg_000.ts").exists(), "precondition");
+    let token = h.author_token(id).await;
+
+    let (status, _) = h
+        .raw("DELETE", &format!("/api/v1/videos/{id}"), Some(&token))
+        .await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let left = files_below(&dir);
+    assert!(left.is_empty(), "orphaned objects after delete: {left:?}");
+
+    h.db.drop().await;
+}
+
+#[tokio::test]
+async fn media_route_serves_hls_outputs_with_streaming_content_types() {
+    let h = Harness::new().await;
+    let (id, _) = h.uploaded_video("tiny_240p.mp4").await;
+    let outcome = h.worker(fake()).run_once().await.unwrap();
+    assert!(matches!(outcome, Some(JobOutcome::Ready { .. })));
+
+    for (path, expected) in [
+        ("hls/master.m3u8", "application/vnd.apple.mpegurl"),
+        ("hls/360p/index.m3u8", "application/vnd.apple.mpegurl"),
+        ("hls/360p/seg_000.ts", "video/mp2t"),
+        ("thumbnail.jpg", "image/jpeg"),
+    ] {
+        let (status, headers) = h
+            .raw("GET", &format!("/media/videos/{id}/{path}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(
+            headers.get("content-type").unwrap().to_str().unwrap(),
+            expected,
+            "{path}"
+        );
+    }
+
+    h.db.drop().await;
+}

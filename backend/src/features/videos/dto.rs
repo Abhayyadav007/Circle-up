@@ -122,7 +122,9 @@ impl CreateUploadRequest {
     }
 }
 
-fn check_duration(kind: VideoKind, ms: i64, limits: &VideoLimits) -> Result<(), AppError> {
+/// Reject a duration over the configured limit for `kind`. Used at upload
+/// (client-reported) and again by the transcoder (ffprobe-measured).
+pub fn check_duration(kind: VideoKind, ms: i64, limits: &VideoLimits) -> Result<(), AppError> {
     if ms < 0 {
         return Err(AppError::bad_request("duration_ms must not be negative"));
     }
