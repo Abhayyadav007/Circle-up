@@ -13,6 +13,7 @@
 #![allow(dead_code)]
 
 pub mod catalog;
+pub mod commerce;
 pub mod harness;
 pub mod media;
 pub mod pods;

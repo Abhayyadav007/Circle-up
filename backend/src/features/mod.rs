@@ -22,6 +22,7 @@ pub mod pods;
 pub mod posts;
 pub mod profiles;
 pub mod search;
+pub mod stores;
 pub mod studio;
 pub mod video_feeds;
 pub mod video_pipeline;
