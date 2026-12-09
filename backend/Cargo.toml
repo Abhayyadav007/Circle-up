@@ -57,7 +57,6 @@ sha2 = "0.10"
 rand = "0.8"
 
 # --- Storage (Cloudflare R2 / S3-compatible) ---
-aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-s3 = "1"
 aws-credential-types = "1"
 aws-smithy-runtime-api = "1"
