@@ -1,7 +1,7 @@
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
-import { Avatar, Text } from "@/components/ui";
+import { Avatar, RemoteImage, Text } from "@/components/ui";
 import { colors, radius, spacing } from "@/theme";
 
 import { formatCount, formatDuration } from "../format";
@@ -20,16 +20,11 @@ export function VideoCard({
   return (
     <Pressable onPress={() => onPress(video)} accessibilityRole="button" style={styles.card}>
       <View style={styles.thumbBox}>
-        {video.thumbnail_url ? (
-          <Image
-            accessibilityLabel="Thumbnail"
-            source={{ uri: video.thumbnail_url }}
-            style={styles.thumb}
-            resizeMode="cover"
-          />
-        ) : (
-          <View testID="thumbnail-placeholder" style={styles.thumb} />
-        )}
+        <RemoteImage
+          accessibilityLabel={video.thumbnail_url ? "Thumbnail" : undefined}
+          uri={video.thumbnail_url}
+          style={styles.thumb}
+        />
         <View style={styles.duration}>
           <Text variant="caption" color="textInverse">
             {formatDuration(video.duration_ms)}

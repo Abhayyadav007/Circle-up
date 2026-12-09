@@ -1,13 +1,14 @@
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 
 import { queryKeys } from "@/api/queryClient";
-import { Avatar, Button, Screen, Text } from "@/components/ui";
+import { Avatar, Button, RemoteImage, Screen, Text } from "@/components/ui";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { postApi } from "@/features/post/api/postApi";
 import { useFollow, useProfile } from "@/features/profile/hooks/useProfile";
+import { pickImageUrl } from "@/lib/imageUrl";
 import type { RootStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
@@ -94,7 +95,7 @@ export function ProfileScreen() {
             style={styles.cell}
             onPress={() => nav.navigate("PostDetail", { postId: item.id })}
           >
-            <Image source={{ uri: item.image_url }} style={styles.cellImage} />
+            <RemoteImage compact uri={pickImageUrl(item, "thumb")} style={styles.cellImage} />
           </Pressable>
         )}
         onEndReached={() => grid.hasNextPage && grid.fetchNextPage()}

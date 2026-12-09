@@ -6,5 +6,6 @@ export { Avatar } from "./Avatar";
 export { Button } from "./Button";
 export { Card } from "./Card";
 export { Input } from "./Input";
+export { RemoteImage } from "./RemoteImage";
 export { Screen } from "./Screen";
 export { Text } from "./Text";

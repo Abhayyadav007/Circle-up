@@ -25,7 +25,9 @@ export function CreatePostScreen() {
   async function pickImage() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.9,
+      // 0.7 JPEG + no EXIF: a multi-MB camera original becomes a few hundred KB.
+      quality: 0.7,
+      exif: false,
       allowsEditing: true,
       aspect: [1, 1],
     });

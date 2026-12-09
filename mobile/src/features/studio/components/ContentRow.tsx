@@ -1,6 +1,6 @@
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
-import { Text } from "@/components/ui";
+import { RemoteImage, Text } from "@/components/ui";
 import { colors, radius, spacing } from "@/theme";
 
 import type { ContentItem } from "../api/types";
@@ -27,11 +27,7 @@ export function ContentRow({ item, onDelete }: Props) {
 
   return (
     <View style={styles.row}>
-      {item.thumbnail_url ? (
-        <Image source={{ uri: item.thumbnail_url }} style={styles.thumb} />
-      ) : (
-        <View style={styles.thumb} />
-      )}
+      <RemoteImage compact uri={item.thumbnail_url} style={styles.thumb} />
       <View style={styles.body}>
         <Text variant="bodyStrong" numberOfLines={2}>
           {item.title || "Untitled"}

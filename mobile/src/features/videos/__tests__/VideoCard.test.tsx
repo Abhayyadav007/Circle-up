@@ -18,7 +18,7 @@ describe("<VideoCard />", () => {
     const v = makeVideo({ thumbnail_url: null, author: { ...makeVideo().author, display_name: null } });
     render(<VideoCard video={v} onPress={jest.fn()} />);
     expect(screen.queryByLabelText("Thumbnail")).toBeNull();
-    expect(screen.getByTestId("thumbnail-placeholder")).toBeTruthy();
+    expect(screen.getByTestId("remote-image-placeholder")).toBeTruthy();
     expect(screen.getByText(/ada/)).toBeTruthy();
   });
 

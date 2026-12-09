@@ -15,10 +15,18 @@ export type PostAuthor = {
   avatar_url: string | null;
 };
 
+/** Resized JPEG renditions (thumb 320px wide, medium 1080px wide). Null on old posts. */
+export type ImageVariants = {
+  thumb_url: string;
+  medium_url: string;
+};
+
 export type PostView = {
   id: string;
   caption: string;
+  /** The original upload; always present. Prefer `image_variants` for display. */
   image_url: string;
+  image_variants: ImageVariants | null;
   created_at: string;
   author: PostAuthor;
   like_count: number;
