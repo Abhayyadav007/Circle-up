@@ -23,9 +23,11 @@ use uuid::Uuid;
 use super::ffmpeg::FfmpegProcessor;
 use super::processor::{ProcessedVideo, VideoProcessor};
 use super::repository::{self as repo, ClaimedJob, Published};
+use crate::core::config::VideoLimits;
 use crate::core::error::AppError;
 use crate::core::state::AppState;
 use crate::core::storage::StorageService;
+use crate::features::videos::dto::{check_duration, VideoKind};
 
 /// Attempts before a job is given up on.
 pub const MAX_ATTEMPTS: i32 = 3;
@@ -91,6 +93,7 @@ pub struct Worker {
     http: reqwest::Client,
     heartbeat: Duration,
     poll: Duration,
+    limits: VideoLimits,
 }
 
 /// Start the in-process worker for the app. If `ffmpeg` cannot run, logs an
@@ -104,7 +107,8 @@ pub fn spawn(state: &AppState) -> tokio::task::JoinHandle<()> {
         state.storage().clone(),
         Arc::new(processor.clone()),
     )
-    .with_poll_interval(Duration::from_secs(config.worker_poll_secs.max(1)));
+    .with_poll_interval(Duration::from_secs(config.worker_poll_secs.max(1)))
+    .with_limits(config.video.clone());
     tokio::spawn(async move {
         if !processor.is_available().await {
             tracing::error!(
@@ -134,7 +138,15 @@ impl Worker {
             http,
             heartbeat: HEARTBEAT,
             poll: Duration::from_secs(5),
+            limits: VideoLimits::default(),
         }
+    }
+
+    /// Duration limits re-checked against the probed source (defaults to
+    /// [`VideoLimits::default`]).
+    pub fn with_limits(mut self, limits: VideoLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// Override the lock-refresh interval (tests).
@@ -246,6 +258,14 @@ impl Worker {
         let out = scratch.join("out");
         tokio::fs::create_dir_all(&out).await.map_err(io_error)?;
         let video = self.processor.process(&source, &out).await?;
+        // The upload-time check trusts a client-reported (optional) duration;
+        // this one uses the measured duration, before anything is stored.
+        let kind = if job.kind == "reel" {
+            VideoKind::Reel
+        } else {
+            VideoKind::Video
+        };
+        check_duration(kind, video.duration_ms, &self.limits)?;
         self.upload_outputs(job.video_id, &out, &video).await
     }
 

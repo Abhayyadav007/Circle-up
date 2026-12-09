@@ -87,6 +87,15 @@ impl StorageService for LocalStorage {
         }
     }
 
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), AppError> {
+        let path = self.path_for(prefix.trim_end_matches('/'))?;
+        match fs::remove_dir_all(&path).await {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(AppError::Storage(format!("delete failed: {e}"))),
+        }
+    }
+
     async fn fetch(&self, key: &str) -> Result<Option<(Vec<u8>, String)>, AppError> {
         let path = self.path_for(key)?;
         match fs::read(&path).await {
@@ -107,6 +116,10 @@ fn content_type_for(path: &Path) -> String {
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
+        Some("m3u8") => "application/vnd.apple.mpegurl",
+        Some("ts") => "video/mp2t",
+        Some("mp4") => "video/mp4",
+        Some("mov") => "video/quicktime",
         _ => "application/octet-stream",
     }
     .to_string()

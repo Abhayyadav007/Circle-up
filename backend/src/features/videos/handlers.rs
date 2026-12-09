@@ -130,6 +130,13 @@ pub async fn delete_video(
             tracing::warn!(%key, %err, "failed to delete stored object for video");
         }
     }
+    // The transcoder writes every rendition segment under `videos/<id>/`
+    // (see `video_pipeline::worker::output_key`); only the manifest and
+    // thumbnail keys are on the row, so clear the whole prefix.
+    let prefix = format!("videos/{id}/");
+    if let Err(err) = state.storage().delete_prefix(&prefix).await {
+        tracing::warn!(%prefix, %err, "failed to delete renditions for video");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -116,4 +116,26 @@ impl StorageService for R2Storage {
             .map_err(|e| AppError::Storage(format!("delete_object failed: {e}")))?;
         Ok(())
     }
+
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), AppError> {
+        let mut token: Option<String> = None;
+        loop {
+            let page = self
+                .client
+                .list_objects_v2()
+                .bucket(&self.bucket)
+                .prefix(prefix)
+                .set_continuation_token(token.take())
+                .send()
+                .await
+                .map_err(|e| AppError::Storage(format!("list_objects_v2 failed: {e}")))?;
+            for key in page.contents().iter().filter_map(|o| o.key()) {
+                self.delete(key).await?;
+            }
+            match page.next_continuation_token() {
+                Some(next) => token = Some(next.to_string()),
+                None => return Ok(()),
+            }
+        }
+    }
 }

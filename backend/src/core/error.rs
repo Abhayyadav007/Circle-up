@@ -112,3 +112,62 @@ impl AppError {
         AppError::Conflict(msg.into())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+
+    async fn render(err: AppError) -> (StatusCode, serde_json::Value) {
+        let res = err.into_response();
+        let status = res.status();
+        let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn every_variant_maps_to_its_status_and_code() {
+        let cases = [
+            (AppError::bad_request("x"), 400, "bad_request"),
+            (AppError::Unauthorized, 401, "unauthorized"),
+            (AppError::Forbidden, 403, "forbidden"),
+            (AppError::NotFound("video"), 404, "not_found"),
+            (AppError::conflict("taken"), 409, "conflict"),
+            (AppError::Validation(vec![]), 422, "validation_error"),
+            (AppError::Upstream("g".into()), 502, "upstream_error"),
+            (AppError::Storage("s".into()), 502, "storage_error"),
+            (AppError::Config("c".into()), 500, "internal_error"),
+            (AppError::Database(sqlx::Error::RowNotFound), 500, "internal_error"),
+            (AppError::Unexpected(anyhow::anyhow!("boom")), 500, "internal_error"),
+        ];
+        for (err, status, code) in cases {
+            let (s, body) = render(err).await;
+            assert_eq!((s.as_u16(), body["error"]["code"].as_str().unwrap()), (status, code));
+        }
+    }
+
+    #[tokio::test]
+    async fn client_errors_show_their_message_but_internals_never_leak() {
+        let (_, body) = render(AppError::NotFound("video")).await;
+        assert_eq!(body["error"]["message"], "video not found");
+        let (_, body) = render(AppError::conflict("username taken")).await;
+        assert_eq!(body["error"]["message"], "username taken");
+        let (_, body) = render(AppError::Unexpected(anyhow::anyhow!("db password=hunter2"))).await;
+        assert_eq!(body["error"]["message"], "something went wrong");
+        let (_, body) = render(AppError::Config("JWT_SECRET".into())).await;
+        assert_eq!(body["error"]["message"], "something went wrong");
+    }
+
+    #[tokio::test]
+    async fn validation_errors_list_their_fields() {
+        let (_, body) = render(AppError::Validation(vec![FieldError {
+            field: "title".into(),
+            message: "too long".into(),
+        }]))
+        .await;
+        assert_eq!(body["error"]["fields"][0]["field"], "title");
+        assert_eq!(body["error"]["fields"][0]["message"], "too long");
+        let (_, body) = render(AppError::bad_request("x")).await;
+        assert!(body["error"].get("fields").is_none());
+    }
+}
