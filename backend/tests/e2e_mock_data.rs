@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
-use common::catalog::{self, Role, Rng, PERSONAS};
+use common::catalog::{self, Rng, Role, PERSONAS};
 use common::harness::E2e;
 use common::media::{corrupt_bytes, Asset};
 use common::world::MockWorld;
@@ -134,7 +134,10 @@ fn generated_clips_have_the_promised_shape() {
     }
     // Reels and long videos carry audio; the tiny clip has none.
     let reel = media.path(Asset::Reel { variant: 0 }).unwrap();
-    assert_eq!(probe(media.ffmpeg(), &reel, "stream=codec_type", "a:0"), "audio");
+    assert_eq!(
+        probe(media.ffmpeg(), &reel, "stream=codec_type", "a:0"),
+        "audio"
+    );
     let tiny = media.path(Asset::Tiny).unwrap();
     assert_eq!(probe(media.ffmpeg(), &tiny, "stream=codec_type", "a:0"), "");
     // Duration is the nominal one (within a frame or two).
@@ -149,7 +152,10 @@ fn audio_only_clip_has_no_video_stream() {
     let media = require_ffmpeg!();
     let path = media.path(Asset::AudioOnly).unwrap();
     assert_eq!(probe(media.ffmpeg(), &path, "stream=codec_type", "v"), "");
-    assert_eq!(probe(media.ffmpeg(), &path, "stream=codec_type", "a:0"), "audio");
+    assert_eq!(
+        probe(media.ffmpeg(), &path, "stream=codec_type", "a:0"),
+        "audio"
+    );
 }
 
 #[test]
@@ -162,7 +168,10 @@ fn variants_produce_different_files_and_cache_is_reused() {
     let modified = std::fs::metadata(&p1).unwrap().modified().unwrap();
     let p2 = media.path(Asset::Reel { variant: 4 }).unwrap();
     assert_eq!(p1, p2);
-    assert_eq!(modified, std::fs::metadata(&p2).unwrap().modified().unwrap());
+    assert_eq!(
+        modified,
+        std::fs::metadata(&p2).unwrap().modified().unwrap()
+    );
     assert!(media.bytes(Asset::ZeroByte).unwrap().is_empty());
 }
 
@@ -180,7 +189,10 @@ async fn mock_world_is_consistent() {
         .await
         .unwrap();
     assert_eq!(emails.len(), 5);
-    assert!(emails.iter().all(|m| catalog::is_mock_email(m)), "{emails:?}");
+    assert!(
+        emails.iter().all(|m| catalog::is_mock_email(m)),
+        "{emails:?}"
+    );
 
     // Every video is ready, with a manifest and a thumbnail.
     let rows: Vec<(String, bool, bool)> = sqlx::query_as(
@@ -190,7 +202,10 @@ async fn mock_world_is_consistent() {
     .await
     .unwrap();
     assert_eq!(rows.len(), 6 - 1, "five videos (the sixth item is a post)");
-    assert!(rows.iter().all(|r| r == &("ready".into(), true, true)), "{rows:?}");
+    assert!(
+        rows.iter().all(|r| r == &("ready".into(), true, true)),
+        "{rows:?}"
+    );
 
     // Views are spread across the 28 days plus the 40-day-old ones.
     let days: i64 = sqlx::query_scalar(

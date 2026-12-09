@@ -7,7 +7,9 @@ thumbnail and publishes the video.
 | file            | owns                                                             |
 |-----------------|------------------------------------------------------------------|
 | `processor.rs`  | `VideoProcessor` trait, `ProcessedVideo`, `Rendition`, `ladder_for` |
-| `ffmpeg.rs`     | `FfmpegProcessor` (ffprobe + one ffmpeg run per rung), probe parsing, master playlist |
+| `ffmpeg.rs`     | `FfmpegProcessor` (ffprobe + one ffmpeg run per rung), probe parsing |
+| `hls.rs`        | pure packaging rules: frame rate, GOP, H.264 level, `CODECS`, measured bandwidth, master playlist |
+| `reprocess.rs`  | re-package already transcoded videos in a local media dir (`bin/reprocess`) |
 | `worker.rs`     | `Worker` poll loop, download, upload, outcomes, `spawn`          |
 | `repository.rs` | queue SQL on `video_jobs` and the worker-owned `videos` columns |
 
@@ -37,9 +39,37 @@ unexpectedly"), so it never stays stuck in `processing`.
 
 360p / 720p / 1080p, measured on the **short edge** (a vertical reel's 720p rung
 is 720 px wide), never above the source. A source below 360 gets a single rung at
-its own size. 4 s segments with keyframes forced on the same grid, H.264
-(veryfast, capped CRF 23) + AAC 128k (`-an` when the source is silent). Phone
-rotation metadata is applied.
+its own size. Phone rotation metadata is applied.
+
+## Packaging (what iOS AVPlayer gets)
+
+Follows Apple's HLS authoring spec (decisions and evidence:
+`docs/superpowers/specs/2026-12-10-hls-playback-design.md`):
+
+- **fMP4/CMAF segments**: `<rung>/init.mp4` + `seg_NNN.m4s`, playlist version 7.
+  Timestamps start at ~0 (no MPEG-TS mux delay).
+- **Constant frame rate**: the source's average rate snapped to a standard rate
+  (23.976/24/25/29.97/30/50/59.94/60), capped at 60, default 30. Phone recordings
+  are variable frame rate.
+- **Closed, fixed GOP of one segment** (4 s): `-g`=`-keyint_min`=fps×4,
+  `-sc_threshold 0`, `+cgop`, forced keyframes on the grid. Every segment opens on
+  an IDR frame and all rungs switch on the same boundaries.
+- **H.264 High**, level computed per rung (smallest that fits size × rate, min 3.0),
+  yuv420p, bt709 primaries/transfer/matrix, square pixels. AAC-LC 128k stereo
+  (`-an` when the source is silent). veryfast, capped CRF 23.
+- **Master playlist**: `#EXT-X-INDEPENDENT-SEGMENTS`, and per variant `BANDWIDTH`
+  (measured peak segment bitrate; a sub-1 s tail segment doesn't set it, and it's
+  never below the average), `AVERAGE-BANDWIDTH`, `CODECS` (e.g.
+  `avc1.64001f,mp4a.40.2`), `RESOLUTION`, `FRAME-RATE`.
+
+## Re-packaging existing videos
+
+`backend/tools/reprocess_videos.sh <media-dir>` (or
+`cargo run --bin reprocess -- --media-dir <dir> --yes`) rebuilds every
+`<media-dir>/videos/<uuid>/hls/` from its top rendition, because originals are
+deleted after transcoding. Keys don't change, so the DB isn't touched. A video
+that fails keeps its old files and is listed in the output. Re-encoding a
+rendition loses a little quality, so this is meant for dev/mock media.
 
 ## Config
 
@@ -52,5 +82,9 @@ jobs wait in `queued` instead of burning their attempts.
 Unit tests sit in each module (`cargo test --lib video_pipeline`). Integration
 tests live in `tests/video_pipeline.rs`: the real `FfmpegProcessor` runs on the
 fixtures, and the worker runs against a private schema of the test DB with uploads
-and reads going through the real router's `/media` route. ffmpeg tests skip when
-it isn't installed.
+and reads going through the real router's `/media` route. The `hls_*` tests
+generate sources with ffmpeg and check the output with ffprobe: CODECS, RESOLUTION,
+FRAME-RATE and measured BANDWIDTH; IDR at every segment start on the 4 s grid;
+pts ~0; one keyframe per segment; VFR made constant; bt709/yuv420p/SAR 1:1.
+`tests/reprocess.rs` covers re-packaging. ffmpeg tests skip when it isn't
+installed.

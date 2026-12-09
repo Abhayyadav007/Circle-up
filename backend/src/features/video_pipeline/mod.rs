@@ -9,6 +9,8 @@
 //! See `README.md` in this folder for the job lifecycle.
 
 pub mod ffmpeg;
+pub mod hls;
 pub mod processor;
 pub mod repository;
+pub mod reprocess;
 pub mod worker;

@@ -7,7 +7,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::harness::{Session, E2e};
+use common::harness::{E2e, Session};
 use common::world::MockWorld;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -94,16 +94,26 @@ async fn private_video_404s_for_others_on_every_route() {
         let (s, _) = e.get(&format!("/api/v1/videos/{id}/comments"), tok).await;
         assert_eq!(s, StatusCode::NOT_FOUND, "comments as {who:?}");
         let (s, _) = e
-            .post(&format!("/api/v1/videos/{id}/views"), tok, json!({ "watched_ms": 10 }))
+            .post(
+                &format!("/api/v1/videos/{id}/views"),
+                tok,
+                json!({ "watched_ms": 10 }),
+            )
             .await;
         assert_eq!(s, StatusCode::NOT_FOUND, "view as {who:?}");
     }
     for who in [&w.v1, &w.ben] {
         let tok = who.auth();
-        let (s, _) = e.post(&format!("/api/v1/videos/{id}/like"), tok, json!({})).await;
+        let (s, _) = e
+            .post(&format!("/api/v1/videos/{id}/like"), tok, json!({}))
+            .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
         let (s, _) = e
-            .post(&format!("/api/v1/videos/{id}/comments"), tok, json!({ "body": "hi" }))
+            .post(
+                &format!("/api/v1/videos/{id}/comments"),
+                tok,
+                json!({ "body": "hi" }),
+            )
             .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
         let (s, _) = e
@@ -122,7 +132,9 @@ async fn private_video_404s_for_others_on_every_route() {
     }
 
     // The owner still sees, watches and counts it.
-    let dto = e.get_ok(&format!("/api/v1/videos/{id}"), w.ava.auth()).await;
+    let dto = e
+        .get_ok(&format!("/api/v1/videos/{id}"), w.ava.auth())
+        .await;
     assert_eq!(dto["visibility"], "private");
     assert!(e.view(Some(&w.ava), id, 100).await);
     e.finish().await;
@@ -195,7 +207,13 @@ async fn studio_of_one_creator_never_shows_anothers_data() {
         let body = e.get_ok(uri, w.ben.auth()).await;
         let mut seen = Vec::new();
         all_ids(&body, &mut seen);
-        for ava_thing in [w.ava_video, w.ava_reel, w.ava_unlisted, w.ava_private_reel, w.ava_post] {
+        for ava_thing in [
+            w.ava_video,
+            w.ava_reel,
+            w.ava_unlisted,
+            w.ava_private_reel,
+            w.ava_post,
+        ] {
             assert!(!seen.contains(&ava_thing), "{uri} leaks {ava_thing} to ben");
         }
         let (s, _) = e.get(uri, None).await;

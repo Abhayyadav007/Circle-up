@@ -22,6 +22,6 @@ pub mod profiles;
 pub mod search;
 pub mod studio;
 pub mod video_feeds;
-pub mod videos;
 pub mod video_pipeline;
+pub mod videos;
 pub mod views;
