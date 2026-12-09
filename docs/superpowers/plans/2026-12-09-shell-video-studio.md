@@ -26,6 +26,15 @@
 - Existing image posts, feed, likes, comments, follows and search must keep passing their current behavior.
 - Mobile needs one native rebuild (camera); build recipe: `xcodebuild … CODE_SIGN_IDENTITY="-" IPHONEOS_DEPLOYMENT_TARGET=15.1` (Expo CLI cannot find Simulator.app here).
 
+## Branch and test protocol (applies to every task)
+
+- **TDD is mandatory.** No production code without a failing test first: write the test, run it and watch it fail for the expected reason, write minimal code, run it green, then refactor. Each task's Step 1 test list is the minimum, not the maximum.
+- **Two test layers per task.** *Unit tests* cover pure logic with no database or network (e.g. `ladder_for`, visibility rules, reply flattening, upload-limit checks; mobile components and hooks with mocked API). *Integration tests* drive the real Axum router against a real Postgres test database (backend) or real screens against a mocked HTTP layer plus a final run against the live backend (mobile). A task is not done without both.
+- **One branch and one worktree per task**: branch `feat/<NN>-<slug>` (e.g. `feat/02-videos-slice`) in worktree `.worktrees/<NN>-<slug>`. Agents never commit to `main` and never work in the main checkout.
+- **Separate test databases**: each worktree uses its own database `circleup_test_<NN>` (create it with `createdb`; `DATABASE_URL` points at it), so parallel integration tests cannot interfere.
+- **Merge gate (manager only)**: before a branch merges to `main` it must be rebased on current `main` and pass `cargo test`, `cargo clippy -- -D warnings`, `cd mobile && npx jest && npx tsc --noEmit` (whichever apply) on the branch. The manager re-runs them, then merges with `--no-ff` and re-runs the full suite on `main`. A failing gate sends the branch back to its agent.
+- Baseline on `main` before this work: 4 Rust tests and 4 mobile tests pass.
+
 ## Review Focus
 
 - Upload finalized twice, or finalized for a file that was never uploaded → second call is a no-op, missing file ends `failed` with a message, never a stuck `processing`.
