@@ -46,10 +46,13 @@ CMD ["circleup-backend"]
 FROM rust:1-slim-bookworm AS dev
 WORKDIR /app
 
+# ffmpeg: the in-process transcoding worker (HLS) needs ffmpeg + ffprobe.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev ca-certificates \
+    pkg-config libssl-dev ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && cargo install cargo-watch --locked
+
+ENV FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe CARGO_INCREMENTAL=0
 
 ENV PORT=8080
 EXPOSE 8080

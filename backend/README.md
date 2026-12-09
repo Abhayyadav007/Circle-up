@@ -13,22 +13,51 @@ src/
 │   ├── error.rs       AppError enum + IntoResponse
 │   ├── state.rs       Arc<AppState>: db pool, config, storage, auth providers
 │   ├── pagination.rs  cursor/keyset pagination helpers
+│   ├── http_range.rs  HTTP Range resolution for /media
+│   ├── media_token.rs signed media tokens (HMAC, key derived from JWT_SECRET)
+│   ├── media_access.rs which /media keys need a token
 │   ├── auth/          jwt, CurrentUser extractor, password hashing, AuthProvider trait
-│   └── storage/       StorageService trait + Cloudflare R2 impl
+│   └── storage/       StorageService trait: local disk, R2, hybrid (dev)
 └── features/          one folder per feature (routes / handlers / dto / repository)
     ├── auth/  profiles/  posts/  feed/  likes/  comments/  follows/  search/
+    ├── videos/  video_pipeline/  video_feeds/  views/  studio/
+    └── media/         /media serving: Range, signed URLs, signed uploads
 ```
 
 ## Common commands
 
 ```bash
-cargo run                                   # start (reads backend/.env)
-cargo test                                  # needs a running Postgres
+cargo run --bin circleup-backend            # start the API (reads backend/.env); plain `cargo run` does the same
+cargo test                                  # needs Postgres; ffmpeg for the video/e2e suites
 cargo fmt && cargo clippy --all-targets -- -D warnings
 
 sqlx migrate run                            # apply migrations/
 sqlx migrate add <name>                     # new migration file
 ```
+
+### Dev workflow tips
+
+- **One shared build cache.** With several worktrees, point them all at one
+  target dir instead of a `target/` per checkout, and skip incremental
+  artifacts when disk is tight:
+  `export CARGO_TARGET_DIR=$HOME/.cache/circleup-target CARGO_INCREMENTAL=0`.
+- **Test databases.** Integration tests need `DATABASE_URL` (in
+  `backend/.env`) pointing at a database you can wipe, e.g.
+  `createdb circleup_test_<you>`. Never point tests at your dev database.
+  The e2e tests (`tests/e2e_*.rs`) isolate themselves in a private schema per
+  test, so they can run in parallel; older suites use the database directly.
+- **ffmpeg.** `FFMPEG_PATH`/`FFPROBE_PATH` (default `ffmpeg`/`ffprobe` on
+  `PATH`). Without them the worker does not start and video tests skip.
+- **Storage.** No R2 credentials → files on local disk, served at `/media`.
+  R2 configured → Cloudflare. `STORAGE_LOCAL_FIRST=true` with R2 → *hybrid*
+  (dev only): local files first, R2 for older objects, uploads stay local.
+- **Media privacy.** Private/unlisted video media at `/media` only opens with
+  the signed `/media/s/<token>/…` URLs the API returns (valid
+  `MEDIA_TOKEN_TTL_SECS`, default 1 h). Uploads to `/media` need the signed
+  URL from `POST /videos/uploads` / `POST /posts/uploads`. See
+  `src/features/media/README.md`.
+- **Mock data.** `cargo run --bin seed -- --database-url <dev db url> --yes`
+  (see below).
 
 Env vars: copy `.env.example` → `.env`. `DATABASE_URL` is the only knob needed
 to change databases (local Docker → Neon/Supabase/RDS), no code changes.

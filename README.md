@@ -48,7 +48,9 @@ cargo install sqlx-cli --no-default-features --features rustls,postgres   # once
 sqlx migrate run                         # applies backend/migrations/*.sql
 
 # 4. run the API natively (skip if you used `docker compose up -d` for backend)
-cargo run                                # -> http://localhost:8080
+cargo run --bin circleup-backend         # -> http://localhost:8080
+#    optional: fill your dev DB with mock users/videos (needs ffmpeg)
+cargo run --bin seed -- --database-url postgres://localhost/<dev_db> --yes
 curl localhost:8080/api/v1/health        # {"status":"ok","db":true,...}
 
 # 5. run the app
@@ -220,6 +222,10 @@ Three workflows in `.github/workflows/`:
   Caches the cargo registry + `target/`.
 - **`mobile.yml`** — on `mobile/**`: `npm ci` (cached), `eslint`, `tsc --noEmit`,
   `jest`, and an `expo export` bundle check.
+- **`ci.yml`** — every push/PR to `main`: backend fmt, clippy and the full
+  test suite against a Postgres service **with ffmpeg installed** (so the
+  transcoding/e2e/seeder suites run instead of skipping), plus mobile `tsc` and
+  `jest`. Complements the per-suite workflows below.
 - **`gate.yml`** — runs on every PR to `main`. Path-filters the diff, invokes
   only the affected suite(s) as reusable workflows, and the **`gate / all-green`**
   job passes only if every triggered suite passed.

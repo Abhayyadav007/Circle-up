@@ -1,4 +1,6 @@
 [package]
+# Two binaries (API + dev seeder): plain `cargo run` starts the API.
+default-run = "circleup-backend"
 name = "circleup-backend"
 version = "0.1.0"
 edition = "2021"
