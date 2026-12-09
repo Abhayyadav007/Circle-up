@@ -42,6 +42,10 @@ export type RootStackParamList = {
   Reels: { startId?: string };
   // Stores
   Store: { storeId: string };
+  StudioStores: undefined;
+  StudioStore: { storeId: string };
+  StudioProduct: { storeId: string; productId?: string };
+  StudioTagProducts: { target: "videos" | "posts"; id: string; title: string };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<

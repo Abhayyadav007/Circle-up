@@ -54,3 +54,70 @@ export function addTag(ids: string[], productId: string): AddTagResult {
   if (ids.length >= MAX_TAGS) return { ok: false, reason: `You can tag up to ${MAX_TAGS} products.` };
   return { ok: true, ids: [...ids, productId] };
 }
+
+export const PRODUCT_TITLE_MAX = 120;
+export const PRODUCT_IMAGES_MAX = 10;
+export const STORE_NAME_MAX = 80;
+export const STORE_DESCRIPTION_MAX = 2000;
+
+export type ProductFormInput = {
+  title: string;
+  description: string;
+  price: string;
+  currency: string;
+  externalUrl: string;
+  stock: string;
+  imageCount: number;
+};
+
+export type ProductPayload = {
+  title: string;
+  description: string;
+  price_minor: number;
+  currency: string;
+  external_url: string;
+  stock: number | null;
+};
+
+export type Validation<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
+
+const len = (s: string) => Array.from(s).length;
+
+/** Mirrors backend stores/policy.rs bounds so most mistakes are caught before a round trip. */
+export function validateProductForm(f: ProductFormInput): Validation<ProductPayload> {
+  const errors: Record<string, string> = {};
+  const title = f.title.trim();
+  if (!title || len(title) > PRODUCT_TITLE_MAX) errors.title = title ? `Title can be up to ${PRODUCT_TITLE_MAX} characters.` : "Enter a title.";
+  const price = parseMajorToMinor(f.price);
+  if (price === null) errors.price = "Enter a price like 499 or 12.50.";
+  const currency = f.currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) errors.currency = "Use a 3-letter currency code.";
+  const url = f.externalUrl.trim();
+  if (!isOpenableUrl(url)) errors.externalUrl = "Enter a full web address starting with http:// or https://.";
+  let stock: number | null = null;
+  if (f.stock.trim() !== "") {
+    if (/^\d{1,9}$/.test(f.stock.trim())) stock = Number(f.stock.trim());
+    else errors.stock = "Stock must be a whole number, or leave it empty.";
+  }
+  if (f.imageCount > PRODUCT_IMAGES_MAX) errors.images = `You can add up to ${PRODUCT_IMAGES_MAX} images.`;
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    value: { title, description: f.description.trim(), price_minor: price as number, currency, external_url: url, stock },
+  };
+}
+
+export function validateStoreForm(f: { name: string; description: string }): Validation<{ name: string; description: string }> {
+  const errors: Record<string, string> = {};
+  const name = f.name.trim();
+  if (!name) errors.name = "Enter a store name.";
+  else if (len(name) > STORE_NAME_MAX) errors.name = `Name can be up to ${STORE_NAME_MAX} characters.`;
+  if (len(f.description.trim()) > STORE_DESCRIPTION_MAX) errors.description = `Description can be up to ${STORE_DESCRIPTION_MAX} characters.`;
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { name, description: f.description.trim() } };
+}
+
+/** 49900 -> "499.00" (for editing; no currency symbol). */
+export function minorToMajor(minor: number): string {
+  return `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, "0")}`;
+}
