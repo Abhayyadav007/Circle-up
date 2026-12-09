@@ -1,0 +1,134 @@
+/**
+ * Ordered, resumable upload queue for live chunks. Pure TypeScript: the transport,
+ * sleep, randomness and connectivity are injected so it is fully unit-testable.
+ *
+ * Guarantees: segments upload strictly in enqueue order, one at a time; a seq is
+ * never skipped (transient failures retry the same segment with exponential
+ * backoff); offline pauses the pump and resumes it on reconnect; 2xx and 409
+ * ("already received", the server is idempotent) count as success; other 4xx are
+ * fatal and stop the queue so the UI can tell the broadcaster.
+ */
+export type Segment = { seq: number; uri: string };
+export type Transport = (segment: Segment) => Promise<{ status: number }>;
+
+export type QueueStats = {
+  pending: number;
+  uploaded: number;
+  /** Total failed attempts (network errors + retryable statuses). */
+  failures: number;
+  lastSuccessAt: number | null;
+  /** Set when the queue stopped for good (e.g. 403/404/413). */
+  fatal: string | null;
+};
+
+const FATAL = new Set([400, 401, 403, 404, 410, 413, 422]);
+const BASE_MS = 500;
+const CAP_MS = 10_000;
+
+export function backoffMs(attempt: number, random: () => number = Math.random): number {
+  const base = Math.min(BASE_MS * 2 ** (attempt - 1), CAP_MS);
+  return Math.round(base * (1 + 0.25 * random()));
+}
+
+export type QueueOptions = {
+  transport: Transport;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+  now?: () => number;
+  online?: boolean;
+};
+
+export function createSegmentQueue(opts: QueueOptions) {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const random = opts.random ?? Math.random;
+  const now = opts.now ?? Date.now;
+
+  const queue: Segment[] = [];
+  const seen = new Set<number>();
+  const listeners = new Set<(s: QueueStats) => void>();
+  let online = opts.online ?? true;
+  let stopped = false;
+  let running = false;
+  const stats: QueueStats = { pending: 0, uploaded: 0, failures: 0, lastSuccessAt: null, fatal: null };
+
+  const snapshot = (): QueueStats => ({ ...stats, pending: queue.length });
+  const emit = () => listeners.forEach((l) => l(snapshot()));
+
+  async function pump() {
+    if (running) return;
+    running = true;
+    try {
+      let attempt = 0;
+      while (!stopped && !stats.fatal && online && queue.length > 0) {
+        const head = queue[0];
+        if (!head) break;
+        let status: number;
+        try {
+          status = (await opts.transport(head)).status;
+        } catch {
+          status = 0;
+        }
+        if ((status >= 200 && status < 300) || status === 409) {
+          queue.shift();
+          attempt = 0;
+          stats.uploaded += 1;
+          stats.lastSuccessAt = now();
+          emit();
+        } else if (FATAL.has(status)) {
+          stats.fatal = `Upload rejected (${status})`;
+          emit();
+        } else {
+          attempt += 1;
+          stats.failures += 1;
+          emit();
+          await sleep(backoffMs(attempt, random));
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  function subscribe(listener: (s: QueueStats) => void) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  return {
+    enqueue(segment: Segment) {
+      if (stopped || seen.has(segment.seq)) return;
+      seen.add(segment.seq);
+      queue.push(segment);
+      emit();
+      void pump();
+    },
+    setOnline(next: boolean) {
+      online = next;
+      if (online) void pump();
+    },
+    stop() {
+      stopped = true;
+    },
+    stats: snapshot,
+    subscribe,
+    /** Resolves true once everything is uploaded; false on fatal error or timeout. */
+    flush(timeoutMs: number): Promise<boolean> {
+      if (stats.fatal) return Promise.resolve(false);
+      if (queue.length === 0) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const done = (ok: boolean) => {
+          clearTimeout(timer);
+          unsubscribe();
+          resolve(ok);
+        };
+        const timer = setTimeout(() => done(false), timeoutMs);
+        const unsubscribe = subscribe((s) => {
+          if (s.fatal) done(false);
+          else if (s.pending === 0) done(true);
+        });
+      });
+    },
+  };
+}
+
+export type SegmentQueue = ReturnType<typeof createSegmentQueue>;
