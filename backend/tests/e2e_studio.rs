@@ -35,7 +35,10 @@ async fn zero_state_creator_sees_zeros_not_errors() {
 
     for range in ["7d", "28d", "90d"] {
         let a = e
-            .get_ok(&format!("/api/v1/studio/analytics?range={range}"), nobody.auth())
+            .get_ok(
+                &format!("/api/v1/studio/analytics?range={range}"),
+                nobody.auth(),
+            )
             .await;
         let days: usize = range.trim_end_matches('d').parse().unwrap();
         assert_eq!(a["series"].as_array().unwrap().len(), days);
@@ -55,7 +58,10 @@ async fn zero_state_creator_sees_zeros_not_errors() {
     let comments = e.get_ok("/api/v1/studio/comments", nobody.auth()).await;
     assert_eq!(comments["items"], Value::Array(vec![]));
     let channel = e
-        .get_ok(&format!("/api/v1/profiles/{}/videos", nobody.username), None)
+        .get_ok(
+            &format!("/api/v1/profiles/{}/videos", nobody.username),
+            None,
+        )
         .await;
     assert_eq!(channel["items"], Value::Array(vec![]));
     e.finish().await;
@@ -69,25 +75,42 @@ async fn analytics_reflect_28_days_of_views_exactly() {
 
     for days in [7u32, 28, 90] {
         let a = e
-            .get_ok(&format!("/api/v1/studio/analytics?range={days}d"), w.ava.auth())
+            .get_ok(
+                &format!("/api/v1/studio/analytics?range={days}d"),
+                w.ava.auth(),
+            )
             .await;
         let expected = w.video_views_within(days) + w.reel_views_within(days);
         assert_eq!(a["totals"]["views"], expected, "{days}d totals");
-        assert_eq!(sum(&a["series"], "views"), expected, "{days}d series sums to total");
-        assert_eq!(a["totals"]["watch_time_ms"], w.watch_ms_within(days), "{days}d watch");
+        assert_eq!(
+            sum(&a["series"], "views"),
+            expected,
+            "{days}d series sums to total"
+        );
+        assert_eq!(
+            a["totals"]["watch_time_ms"],
+            w.watch_ms_within(days),
+            "{days}d watch"
+        );
         assert_eq!(sum(&a["series"], "watch_time_ms"), w.watch_ms_within(days));
         assert_eq!(a["totals"]["subscribers_gained"], 2);
         // Ranked by views: whichever public video is busier in the range.
         let (video, reel) = (w.video_views_within(days), w.reel_views_within(days));
         assert_eq!(a["top_content"][0]["views"], video.max(reel), "{days}d");
         if video != reel {
-            let top = if video > reel { w.ava_video } else { w.ava_reel };
+            let top = if video > reel {
+                w.ava_video
+            } else {
+                w.ava_reel
+            };
             assert_eq!(a["top_content"][0]["id"], top.to_string(), "{days}d");
         }
     }
 
     // The 40-day-old views appear only in the 90-day range, on their day.
-    let a90 = e.get_ok("/api/v1/studio/analytics?range=90d", w.ava.auth()).await;
+    let a90 = e
+        .get_ok("/api/v1/studio/analytics?range=90d", w.ava.auth())
+        .await;
     let series = a90["series"].as_array().unwrap();
     assert_eq!(series.len(), 90);
     let day40 = &series[90 - 1 - 40];
@@ -98,8 +121,14 @@ async fn analytics_reflect_28_days_of_views_exactly() {
 
     let dash = e.get_ok("/api/v1/studio/dashboard", w.ava.auth()).await;
     assert_eq!(dash["subscribers"], 2);
-    assert_eq!(dash["totals"]["views"], w.video_views_within(90) + w.reel_views_within(90));
-    assert_eq!(dash["last_28_days"]["views"], w.video_views_within(28) + w.reel_views_within(28));
+    assert_eq!(
+        dash["totals"]["views"],
+        w.video_views_within(90) + w.reel_views_within(90)
+    );
+    assert_eq!(
+        dash["last_28_days"]["views"],
+        w.video_views_within(28) + w.reel_views_within(28)
+    );
     assert_eq!(dash["totals"]["videos"], 4);
     assert_eq!(dash["totals"]["posts"], 1);
 
@@ -134,7 +163,9 @@ async fn analytics_reflect_28_days_of_views_exactly() {
         .unwrap();
     assert_eq!(nested["parent_id"], w.thread.to_string());
     assert_eq!(nested["target"]["id"], w.ava_video.to_string());
-    let (s, _) = e.get("/api/v1/studio/analytics?range=1y", w.ava.auth()).await;
+    let (s, _) = e
+        .get("/api/v1/studio/analytics?range=1y", w.ava.auth())
+        .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     e.finish().await;
 }

@@ -26,12 +26,16 @@ mod catalog;
 #[path = "../../tests/common/media.rs"]
 #[allow(dead_code)]
 mod media;
+#[path = "../../tests/common/pods_catalog.rs"]
+#[allow(dead_code)]
+mod pods_catalog;
 
 use std::sync::Arc;
 
 use circleup_backend::core::auth::password;
 use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
+use circleup_backend::features::pods::validate as pods_validate;
 use circleup_backend::features::posts::variants;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, Worker};
@@ -520,13 +524,173 @@ async fn seed(
         }
     }
 
+    let pods = seed_pods(db, &everyone, &mut rng).await?;
+
     Ok(format!(
         "{} users, {} posts, {}/{} videos ready, {follows} follows, {likes} likes, \
-         {comments} comments, {views} views",
+         {comments} comments, {views} views, {pods}",
         everyone.len(),
         posts.len(),
         ready,
         uploaded.len()
+    ))
+}
+
+/// Pods from `pods_catalog`: owners and admins as listed, ~70% of the other
+/// personas as members, chat over the last week (mentions, replies,
+/// reactions) and read cursors that leave some messages unread.
+/// `everyone[i]` is `catalog::PERSONAS[i]`.
+async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Result<String> {
+    let (mut pods, mut messages, mut reactions) = (0, 0, 0);
+    for spec in pods_catalog::PODS {
+        let owner = everyone[spec.owner];
+        let pod: Uuid = sqlx::query_scalar(
+            "INSERT INTO pods (owner_id, name, description, visibility, invite_code, created_at)
+             VALUES ($1, $2, $3, $4, $5, now() - interval '30 days') RETURNING id",
+        )
+        .bind(owner)
+        .bind(spec.name)
+        .bind(spec.description)
+        .bind(spec.visibility)
+        .bind(pods_validate::new_invite_code())
+        .fetch_one(db)
+        .await?;
+        pods += 1;
+
+        // (persona index, role)
+        let mut members: Vec<(usize, &str)> = vec![(spec.owner, "owner")];
+        for (i, _) in catalog::PERSONAS.iter().enumerate() {
+            if i == spec.owner {
+                continue;
+            }
+            if spec.admins.contains(&i) {
+                members.push((i, "admin"));
+            } else if rng.chance(70) {
+                members.push((i, "member"));
+            }
+        }
+        for (i, role) in &members {
+            let days = if *role == "owner" {
+                30
+            } else {
+                rng.range(10, 29) as i32
+            };
+            sqlx::query(
+                "INSERT INTO pod_members (pod_id, user_id, role, joined_at)
+                 VALUES ($1, $2, $3, now() - make_interval(days => $4))",
+            )
+            .bind(pod)
+            .bind(everyone[*i])
+            .bind(role)
+            .bind(days)
+            .execute(db)
+            .await?;
+        }
+        let posters: Vec<usize> = members
+            .iter()
+            .filter(|(_, r)| *r != "member")
+            .map(|(i, _)| *i)
+            .collect();
+
+        for (position, ch) in spec.channels.iter().enumerate() {
+            let channel: Uuid = sqlx::query_scalar(
+                "INSERT INTO pod_channels (pod_id, name, kind, position, created_at)
+                 VALUES ($1, $2, $3, $4, now() - interval '30 days') RETURNING id",
+            )
+            .bind(pod)
+            .bind(ch.name)
+            .bind(ch.kind)
+            .bind(position as i32)
+            .fetch_one(db)
+            .await?;
+
+            let announcement = ch.kind == "announcement";
+            let count = if announcement {
+                rng.range(2, 3)
+            } else {
+                rng.range(8, 14)
+            } as usize;
+            // Spread over the last 7 days, oldest first, never in the future.
+            let mut sent: Vec<(Uuid, i32)> = Vec::new();
+            for n in 0..count {
+                let author = if announcement {
+                    posters[rng.range(0, posters.len() as u32 - 1) as usize]
+                } else {
+                    members[rng.range(0, members.len() as u32 - 1) as usize].0
+                };
+                let line = rng.range(0, pods_catalog::MESSAGES.len() as u32 - 1) as usize;
+                let mentioned = members
+                    .iter()
+                    .map(|(i, _)| *i)
+                    .find(|i| *i != author && rng.chance(50))
+                    .unwrap_or(spec.owner);
+                let body =
+                    pods_catalog::render_message(line, catalog::PERSONAS[mentioned].username);
+                let minutes_ago = ((count - n) * 7 * 24 * 60 / (count + 1)) as i32 + 1;
+                let reply_to = (n > 0 && rng.chance(20)).then(|| sent[n - 1].0);
+                let id: Uuid = sqlx::query_scalar(
+                    "INSERT INTO pod_messages (channel_id, author_id, body, reply_to_id, created_at, updated_at)
+                     VALUES ($1, $2, $3, $4, now() - make_interval(mins => $5), now() - make_interval(mins => $5))
+                     RETURNING id",
+                )
+                .bind(channel)
+                .bind(everyone[author])
+                .bind(&body)
+                .bind(reply_to)
+                .bind(minutes_ago)
+                .fetch_one(db)
+                .await?;
+                messages += 1;
+                if body.contains(&format!("@{}", catalog::PERSONAS[mentioned].username))
+                    && mentioned != author
+                {
+                    sqlx::query(
+                        "INSERT INTO pod_message_mentions (message_id, user_id) VALUES ($1, $2)",
+                    )
+                    .bind(id)
+                    .bind(everyone[mentioned])
+                    .execute(db)
+                    .await?;
+                }
+                if rng.chance(40) {
+                    for _ in 0..rng.range(1, 3) {
+                        let who = members[rng.range(0, members.len() as u32 - 1) as usize].0;
+                        let emoji =
+                            catalog::pick(&pods_catalog::REACTIONS, rng.range(0, 3) as usize);
+                        reactions += sqlx::query(
+                            "INSERT INTO pod_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3)
+                             ON CONFLICT DO NOTHING",
+                        )
+                        .bind(id)
+                        .bind(everyone[who])
+                        .bind(emoji)
+                        .execute(db)
+                        .await?
+                        .rows_affected();
+                    }
+                }
+                sent.push((id, minutes_ago));
+            }
+            // Read cursors part-way through, so badges show some unread.
+            for (i, _) in &members {
+                if rng.chance(60) {
+                    let (id, minutes_ago) = sent[sent.len() * 2 / 3];
+                    sqlx::query(
+                        "INSERT INTO pod_read_states (channel_id, user_id, last_read_at, last_read_message_id)
+                         VALUES ($1, $2, now() - make_interval(mins => $4), $3)",
+                    )
+                    .bind(channel)
+                    .bind(everyone[*i])
+                    .bind(id)
+                    .bind(minutes_ago)
+                    .execute(db)
+                    .await?;
+                }
+            }
+        }
+    }
+    Ok(format!(
+        "{pods} pods, {messages} pod messages, {reactions} reactions"
     ))
 }
 

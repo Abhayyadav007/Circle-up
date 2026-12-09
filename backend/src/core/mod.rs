@@ -7,6 +7,8 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod pagination;
+pub mod rate_limit;
+pub mod realtime;
 pub mod storage;
 pub mod telemetry;
 

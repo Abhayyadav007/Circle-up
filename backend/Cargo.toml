@@ -25,7 +25,7 @@ path = "src/lib.rs"
 
 [dependencies]
 # --- Web framework ---
-axum = { version = "0.8", features = ["macros", "multipart"] }
+axum = { version = "0.8", features = ["macros", "multipart", "ws"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "timeout", "util"] }
 hyper = "1"
@@ -77,12 +77,14 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 async-trait = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 mime = "0.3"
 jpeg-encoder = "0.7.1"
+tokio-tungstenite = "0.29"
 
 [profile.release]
 opt-level = 3

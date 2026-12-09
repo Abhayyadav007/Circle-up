@@ -28,11 +28,18 @@ pub enum AppError {
     #[error("forbidden")]
     Forbidden,
 
+    /// 403 with a reason the client may show (e.g. "you are muted").
+    #[error("{0}")]
+    Denied(String),
+
     #[error("{0} not found")]
     NotFound(&'static str),
 
     #[error("{0}")]
     Conflict(String),
+
+    #[error("{0}")]
+    TooManyRequests(String),
 
     #[error("validation failed")]
     Validation(Vec<FieldError>),
@@ -64,9 +71,10 @@ impl AppError {
         match self {
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
-            AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::Forbidden | AppError::Denied(_) => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
             AppError::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream_error"),
             AppError::Storage(_) => (StatusCode::BAD_GATEWAY, "storage_error"),
@@ -131,18 +139,35 @@ mod tests {
             (AppError::bad_request("x"), 400, "bad_request"),
             (AppError::Unauthorized, 401, "unauthorized"),
             (AppError::Forbidden, 403, "forbidden"),
+            (AppError::Denied("you are muted".into()), 403, "forbidden"),
             (AppError::NotFound("video"), 404, "not_found"),
             (AppError::conflict("taken"), 409, "conflict"),
+            (
+                AppError::TooManyRequests("slow down".into()),
+                429,
+                "rate_limited",
+            ),
             (AppError::Validation(vec![]), 422, "validation_error"),
             (AppError::Upstream("g".into()), 502, "upstream_error"),
             (AppError::Storage("s".into()), 502, "storage_error"),
             (AppError::Config("c".into()), 500, "internal_error"),
-            (AppError::Database(sqlx::Error::RowNotFound), 500, "internal_error"),
-            (AppError::Unexpected(anyhow::anyhow!("boom")), 500, "internal_error"),
+            (
+                AppError::Database(sqlx::Error::RowNotFound),
+                500,
+                "internal_error",
+            ),
+            (
+                AppError::Unexpected(anyhow::anyhow!("boom")),
+                500,
+                "internal_error",
+            ),
         ];
         for (err, status, code) in cases {
             let (s, body) = render(err).await;
-            assert_eq!((s.as_u16(), body["error"]["code"].as_str().unwrap()), (status, code));
+            assert_eq!(
+                (s.as_u16(), body["error"]["code"].as_str().unwrap()),
+                (status, code)
+            );
         }
     }
 

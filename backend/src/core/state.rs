@@ -4,13 +4,17 @@
 //! the DB pool, parsed config, and the storage service behind its trait.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::core::auth::provider::{AuthProviderRegistry, GoogleAuthProvider};
 use crate::core::config::{Config, StorageBackend, StorageConfig};
 use crate::core::db;
 use crate::core::error::AppError;
+use crate::core::rate_limit::RateLimiter;
+use crate::core::realtime::{InProcessHub, RealtimeHub};
 use crate::core::storage::{
     hybrid::HybridStorage, local::LocalStorage, r2::R2Storage, StorageService,
 };
@@ -23,6 +27,9 @@ struct Inner {
     db: PgPool,
     storage: Arc<dyn StorageService>,
     auth_providers: AuthProviderRegistry,
+    realtime: Arc<dyn RealtimeHub>,
+    /// Pod message sends per (user, channel).
+    pod_message_limiter: RateLimiter<(Uuid, Uuid)>,
 }
 
 impl AppState {
@@ -38,12 +45,7 @@ impl AppState {
             config.google_oauth.client_id.clone(),
         )));
 
-        Ok(Self(Arc::new(Inner {
-            config,
-            db,
-            storage,
-            auth_providers,
-        })))
+        Ok(Self::assemble(config, db, storage, auth_providers))
     }
 
     /// Build state from parts — used by integration tests.
@@ -52,11 +54,26 @@ impl AppState {
         auth_providers.register(Arc::new(GoogleAuthProvider::new(
             config.google_oauth.client_id.clone(),
         )));
+        Self::assemble(config, db, storage, auth_providers)
+    }
+
+    fn assemble(
+        config: Config,
+        db: PgPool,
+        storage: Arc<dyn StorageService>,
+        auth_providers: AuthProviderRegistry,
+    ) -> Self {
+        let pod_message_limiter = RateLimiter::new(
+            config.pods.msg_rate_count,
+            Duration::from_secs(config.pods.msg_rate_window_secs),
+        );
         Self(Arc::new(Inner {
             config,
             db,
             storage,
             auth_providers,
+            realtime: Arc::new(InProcessHub::default()),
+            pod_message_limiter,
         }))
     }
 
@@ -74,6 +91,15 @@ impl AppState {
 
     pub fn auth_providers(&self) -> &AuthProviderRegistry {
         &self.0.auth_providers
+    }
+
+    /// The realtime pub/sub hub (WebSocket fan-out, presence).
+    pub fn realtime(&self) -> &Arc<dyn RealtimeHub> {
+        &self.0.realtime
+    }
+
+    pub fn pod_message_limiter(&self) -> &RateLimiter<(Uuid, Uuid)> {
+        &self.0.pod_message_limiter
     }
 }
 

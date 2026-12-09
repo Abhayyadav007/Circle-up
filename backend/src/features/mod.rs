@@ -11,17 +11,19 @@
 //! | `follows`  | follow / unfollow, followers & following lists    | `.../features/profile` |
 //! | `feed`     | cursor-paginated home feed                        | `.../features/feed`    |
 //! | `search`   | user search (explore reuses `feed`)               | `.../features/search`  |
+//! | `pods`     | communities, channels, chat, moderation, `/pods/ws` | `.../features/pods`  |
 
 pub mod auth;
 pub mod comments;
 pub mod feed;
 pub mod follows;
 pub mod likes;
+pub mod pods;
 pub mod posts;
 pub mod profiles;
 pub mod search;
 pub mod studio;
 pub mod video_feeds;
-pub mod videos;
 pub mod video_pipeline;
+pub mod videos;
 pub mod views;

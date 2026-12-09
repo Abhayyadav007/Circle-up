@@ -10,7 +10,7 @@ mod common;
 
 use axum::http::{header, Method, StatusCode};
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, MAX_ATTEMPTS};
-use common::harness::{Session, E2e};
+use common::harness::{E2e, Session};
 use common::media::Asset;
 use uuid::Uuid;
 
@@ -21,7 +21,11 @@ async fn assert_bad_upload_fails(asset: Asset) {
     let id = e.upload(&ava, "video", "Broken upload", asset, None).await;
 
     let outcomes = e.drain_jobs().await;
-    assert_eq!(outcomes.len() as i32, MAX_ATTEMPTS, "{asset:?}: {outcomes:?}");
+    assert_eq!(
+        outcomes.len() as i32,
+        MAX_ATTEMPTS,
+        "{asset:?}: {outcomes:?}"
+    );
     assert!(
         matches!(outcomes.last(), Some(JobOutcome::Failed { video_id, .. }) if *video_id == id),
         "{asset:?}: {outcomes:?}"
@@ -38,12 +42,22 @@ async fn assert_bad_upload_fails(asset: Asset) {
     // Others cannot see it, it is never listed, and Studio shows why.
     let (s, _) = e.get(&format!("/api/v1/videos/{id}"), None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
-    assert_eq!(e.get_ok("/api/v1/videos", None).await["items"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        e.get_ok("/api/v1/videos", None).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
     let content = e.get_ok("/api/v1/studio/content", ava.auth()).await;
     assert_eq!(content["items"][0]["failure_reason"], reason.as_str());
     // Views on a failed video are refused rather than crashing.
     let (s, _) = e
-        .post(&format!("/api/v1/videos/{id}/views"), ava.auth(), serde_json::json!({"watched_ms": 1}))
+        .post(
+            &format!("/api/v1/videos/{id}/views"),
+            ava.auth(),
+            serde_json::json!({"watched_ms": 1}),
+        )
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     e.finish().await;
@@ -70,14 +84,26 @@ async fn source_below_360p_gets_one_rung_at_source_size() {
     let e = E2e::new(media).await;
     let ava = e.signup(&E2e::username("ava")).await;
     let id = e.upload(&ava, "video", "Tiny", Asset::Tiny, None).await;
-    assert_eq!(e.drain_jobs().await, vec![JobOutcome::Ready { video_id: id }]);
+    assert_eq!(
+        e.drain_jobs().await,
+        vec![JobOutcome::Ready { video_id: id }]
+    );
     let dto = e.get_ok(&format!("/api/v1/videos/{id}"), None).await;
-    assert_eq!((dto["width"].as_i64(), dto["height"].as_i64()), (Some(256), Some(144)));
+    assert_eq!(
+        (dto["width"].as_i64(), dto["height"].as_i64()),
+        (Some(256), Some(144))
+    );
     let master = e.fetch_media(dto["hls_url"].as_str().unwrap()).await;
     let text = String::from_utf8(master.body).unwrap();
-    let streams: Vec<&str> = text.lines().filter(|l| l.starts_with("#EXT-X-STREAM-INF")).collect();
+    let streams: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("#EXT-X-STREAM-INF"))
+        .collect();
     assert_eq!(streams.len(), 1, "{text}");
-    assert!(streams[0].contains("RESOLUTION=256x144"), "never upscaled: {text}");
+    assert!(
+        streams[0].contains("RESOLUTION=256x144"),
+        "never upscaled: {text}"
+    );
     e.finish().await;
 }
 
@@ -97,7 +123,13 @@ async fn dead_workers_job_is_reclaimed_without_duplicate_renditions() {
 
     // Reference: a clean run of the same clip.
     let clean = e
-        .upload(&ava, "video", "Clean", Asset::LongVideo { variant: 1 }, None)
+        .upload(
+            &ava,
+            "video",
+            "Clean",
+            Asset::LongVideo { variant: 1 },
+            None,
+        )
         .await;
     e.drain_jobs().await;
     let clean_files: Vec<String> = outputs(&e, clean)
@@ -107,7 +139,13 @@ async fn dead_workers_job_is_reclaimed_without_duplicate_renditions() {
 
     // A worker "died" holding the job: running, lock 11 minutes old.
     let id = e
-        .upload(&ava, "video", "Crashed", Asset::LongVideo { variant: 1 }, None)
+        .upload(
+            &ava,
+            "video",
+            "Crashed",
+            Asset::LongVideo { variant: 1 },
+            None,
+        )
         .await;
     sqlx::query(
         "UPDATE video_jobs SET state = 'running', attempts = 1,
@@ -123,7 +161,10 @@ async fn dead_workers_job_is_reclaimed_without_duplicate_renditions() {
         .await
         .unwrap();
 
-    assert_eq!(e.drain_jobs().await, vec![JobOutcome::Ready { video_id: id }]);
+    assert_eq!(
+        e.drain_jobs().await,
+        vec![JobOutcome::Ready { video_id: id }]
+    );
     assert_eq!(e.job_row(id).await.1, 2, "reclaimed as attempt 2");
     // Run it once more (e.g. a second worker) — nothing left to do.
     assert!(e.drain_jobs().await.is_empty());
@@ -141,18 +182,36 @@ async fn deleting_a_ready_video_removes_all_its_files() {
     let e = E2e::new(media).await;
     let ava = e.signup(&E2e::username("ava")).await;
     let id = e
-        .upload(&ava, "video", "Delete me", Asset::LongVideo { variant: 2 }, None)
+        .upload(
+            &ava,
+            "video",
+            "Delete me",
+            Asset::LongVideo { variant: 2 },
+            None,
+        )
         .await;
     e.drain_jobs().await;
-    assert!(outputs(&e, id).len() > 3, "manifest, playlists, segments, thumbnail");
+    assert!(
+        outputs(&e, id).len() > 3,
+        "manifest, playlists, segments, thumbnail"
+    );
 
     let (s, _) = e
-        .call(Method::DELETE, &format!("/api/v1/videos/{id}"), ava.auth(), None)
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/videos/{id}"),
+            ava.auth(),
+            None,
+        )
         .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let (s, _) = e.get(&format!("/api/v1/videos/{id}"), ava.auth()).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
-    assert_eq!(outputs(&e, id), Vec::<String>::new(), "no orphaned HLS files");
+    assert_eq!(
+        outputs(&e, id),
+        Vec::<String>::new(),
+        "no orphaned HLS files"
+    );
     e.finish().await;
 }
 
@@ -161,16 +220,29 @@ async fn hls_files_are_served_with_playable_content_types() {
     let media = require_ffmpeg!();
     let e = E2e::new(media).await;
     let ava = e.signup(&E2e::username("ava")).await;
-    let id = e.upload(&ava, "reel", "Types", Asset::Reel { variant: 0 }, None).await;
+    let id = e
+        .upload(&ava, "reel", "Types", Asset::Reel { variant: 0 }, None)
+        .await;
     e.drain_jobs().await;
     let keys = outputs(&e, id);
     let ct = |key: &str| {
         let key = key.to_string();
         let e = &e;
         async move {
-            let res = e.raw(Method::GET, &format!("/media/{key}"), None, None, Vec::new()).await;
+            let res = e
+                .raw(
+                    Method::GET,
+                    &format!("/media/{key}"),
+                    None,
+                    None,
+                    Vec::new(),
+                )
+                .await;
             assert_eq!(res.status, StatusCode::OK);
-            res.headers[header::CONTENT_TYPE].to_str().unwrap().to_string()
+            res.headers[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .to_string()
         }
     };
     let m3u8 = keys.iter().find(|k| k.ends_with(".m3u8")).unwrap();
@@ -213,15 +285,26 @@ async fn reel_over_the_limit_is_rejected_by_the_transcoder() {
         )
         .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(body.to_string().contains("Reels can be up to 2 seconds."), "{body}");
+    assert!(
+        body.to_string().contains("Reels can be up to 2 seconds."),
+        "{body}"
+    );
 
     // Without it: the app's own worker must fail it after probing.
     let id = upload_reel_without_client_duration(&e, &ava).await;
     e.spawn_worker();
     let dto = e
-        .wait_for_status(&ava, id, &["ready", "failed"], std::time::Duration::from_secs(60))
+        .wait_for_status(
+            &ava,
+            id,
+            &["ready", "failed"],
+            std::time::Duration::from_secs(60),
+        )
         .await;
-    assert_eq!(dto["status"], "failed", "an over-long reel must not publish: {dto}");
+    assert_eq!(
+        dto["status"], "failed",
+        "an over-long reel must not publish: {dto}"
+    );
     let reason = e.job_row(id).await.2.unwrap();
     assert!(reason.contains("Reels can be up to 2 seconds."), "{reason}");
     e.finish().await;

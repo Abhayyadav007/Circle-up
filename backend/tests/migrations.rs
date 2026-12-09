@@ -194,8 +194,19 @@ async fn assert_unique_violation(pool: &PgPool, sql: &str, binds: &[Uuid]) {
 
 // ------------------------------------------------------------- unit level --
 
-#[test]
-fn migration_files_are_contiguous_and_include_task_1() {
+/// Reserved migration number blocks (overnight brief): core work below 20,
+/// then one block of ten per slice. Gaps inside and between blocks are fine.
+const RESERVED_BLOCKS: [(&str, std::ops::RangeInclusive<i64>); 6] = [
+    ("core", 1..=19),
+    ("live", 20..=29),
+    ("pods", 30..=39),
+    ("stores", 40..=49),
+    ("wallet", 50..=59),
+    ("media/privacy", 60..=69),
+];
+
+/// `(version, file name)` of every migration file, sorted by name.
+fn migration_files() -> Vec<(i64, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
@@ -203,12 +214,36 @@ fn migration_files_are_contiguous_and_include_task_1() {
         .filter(|n| n.ends_with(".sql"))
         .collect();
     names.sort();
+    names
+        .into_iter()
+        .map(|n| {
+            let prefix = n.split('_').next().unwrap();
+            assert_eq!(prefix.len(), 4, "four-digit prefix: {n}");
+            (
+                prefix
+                    .parse()
+                    .unwrap_or_else(|_| panic!("numeric prefix: {n}")),
+                n,
+            )
+        })
+        .collect()
+}
 
-    for (i, name) in names.iter().enumerate() {
-        let prefix = format!("{:04}_", i + 1);
+#[test]
+fn migration_numbers_are_unique_increasing_and_in_reserved_blocks() {
+    let files = migration_files();
+    for pair in files.windows(2) {
         assert!(
-            name.starts_with(&prefix),
-            "gap or duplicate at {name}, expected {prefix}…"
+            pair[0].0 < pair[1].0,
+            "duplicate or unordered migration numbers: {} / {}",
+            pair[0].1,
+            pair[1].1
+        );
+    }
+    for (version, name) in &files {
+        assert!(
+            RESERVED_BLOCKS.iter().any(|(_, r)| r.contains(version)),
+            "{name} is outside every reserved block"
         );
     }
     for expected in [
@@ -216,14 +251,30 @@ fn migration_files_are_contiguous_and_include_task_1() {
         "0008_video_engagement.sql",
         "0009_avatar_key.sql",
     ] {
-        assert!(names.iter().any(|n| n == expected), "missing {expected}");
+        assert!(
+            files.iter().any(|(_, n)| n == expected),
+            "missing {expected}"
+        );
     }
 }
 
 #[test]
 fn embedded_migrator_matches_files_on_disk() {
-    let versions: Vec<i64> = MIGRATOR.migrations.iter().map(|m| m.version).collect();
-    assert_eq!(versions, (1..=10).collect::<Vec<_>>());
+    let embedded: Vec<i64> = MIGRATOR.migrations.iter().map(|m| m.version).collect();
+    let on_disk: Vec<i64> = migration_files().into_iter().map(|(v, _)| v).collect();
+    assert_eq!(
+        embedded, on_disk,
+        "rebuild: build.rs reruns when migrations change"
+    );
+}
+
+#[test]
+fn pods_migrations_stay_in_their_block() {
+    for (version, name) in migration_files() {
+        if name.contains("pod") {
+            assert!((30..=39).contains(&version), "{name}");
+        }
+    }
 }
 
 // ------------------------------------------------------- integration level --

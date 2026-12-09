@@ -33,6 +33,7 @@ pub struct Config {
     pub google_oauth: GoogleOAuthConfig,
     pub storage: StorageConfig,
     pub video: VideoLimits,
+    pub pods: PodLimits,
 
     /// Transcoding worker (`features::video_pipeline`): binaries and poll interval.
     pub ffmpeg_path: String,
@@ -115,6 +116,24 @@ impl Default for VideoLimits {
     }
 }
 
+/// Pods anti-spam limits.
+#[derive(Debug, Clone)]
+pub struct PodLimits {
+    /// Messages one user may send to one channel per window (`PODS_MSG_RATE_COUNT`).
+    pub msg_rate_count: u32,
+    /// Window length in seconds (`PODS_MSG_RATE_WINDOW_SECS`).
+    pub msg_rate_window_secs: u64,
+}
+
+impl Default for PodLimits {
+    fn default() -> Self {
+        Self {
+            msg_rate_count: 10,
+            msg_rate_window_secs: 10,
+        }
+    }
+}
+
 impl StorageConfig {
     /// S3-compatible endpoint for this account's R2.
     pub fn r2_endpoint(&self) -> String {
@@ -190,6 +209,16 @@ impl Config {
                     max_bytes: parse_or("VIDEO_MAX_BYTES", d.max_bytes)?,
                     max_secs: parse_or("VIDEO_MAX_SECS", d.max_secs)?,
                     reel_max_secs: parse_or("REEL_MAX_SECS", d.reel_max_secs)?,
+                }
+            },
+            pods: {
+                let d = PodLimits::default();
+                PodLimits {
+                    msg_rate_count: parse_or("PODS_MSG_RATE_COUNT", d.msg_rate_count)?,
+                    msg_rate_window_secs: parse_or(
+                        "PODS_MSG_RATE_WINDOW_SECS",
+                        d.msg_rate_window_secs,
+                    )?,
                 }
             },
             ffmpeg_path: opt("FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()),
@@ -307,5 +336,12 @@ mod tests {
         assert_eq!(limits.max_bytes, 1024 * 1024 * 1024);
         assert_eq!(limits.max_secs, 900);
         assert_eq!(limits.reel_max_secs, 90);
+    }
+
+    #[test]
+    fn pod_limits_default_to_ten_messages_per_ten_seconds() {
+        let limits = PodLimits::default();
+        assert_eq!(limits.msg_rate_count, 10);
+        assert_eq!(limits.msg_rate_window_secs, 10);
     }
 }

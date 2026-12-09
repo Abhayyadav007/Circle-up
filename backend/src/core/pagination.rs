@@ -122,7 +122,10 @@ mod tests {
             created_at: DateTime::from_timestamp_micros(1_700_000_000_123_456).unwrap(),
             id: Uuid::from_u128(42),
         };
-        let back = params(None, Some(&c.encode())).decode_cursor().unwrap().unwrap();
+        let back = params(None, Some(&c.encode()))
+            .decode_cursor()
+            .unwrap()
+            .unwrap();
         assert_eq!((back.created_at, back.id), (c.created_at, c.id));
         assert!(params(None, None).decode_cursor().unwrap().is_none());
     }
@@ -140,7 +143,10 @@ mod tests {
             String::new(),
         ] {
             let err = Cursor::decode(&raw).unwrap_err();
-            assert!(matches!(err, AppError::BadRequest(ref m) if m == "invalid cursor"), "{raw}");
+            assert!(
+                matches!(err, AppError::BadRequest(ref m) if m == "invalid cursor"),
+                "{raw}"
+            );
         }
     }
 
