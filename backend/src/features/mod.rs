@@ -17,6 +17,7 @@ pub mod comments;
 pub mod feed;
 pub mod follows;
 pub mod likes;
+pub mod pods;
 pub mod posts;
 pub mod profiles;
 pub mod search;

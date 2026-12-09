@@ -28,6 +28,10 @@ pub enum AppError {
     #[error("forbidden")]
     Forbidden,
 
+    /// 403 with a reason the client may show (e.g. "you are muted").
+    #[error("{0}")]
+    Denied(String),
+
     #[error("{0} not found")]
     NotFound(&'static str),
 
@@ -67,7 +71,7 @@ impl AppError {
         match self {
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
-            AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            AppError::Forbidden | AppError::Denied(_) => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
@@ -135,6 +139,7 @@ mod tests {
             (AppError::bad_request("x"), 400, "bad_request"),
             (AppError::Unauthorized, 401, "unauthorized"),
             (AppError::Forbidden, 403, "forbidden"),
+            (AppError::Denied("you are muted".into()), 403, "forbidden"),
             (AppError::NotFound("video"), 404, "not_found"),
             (AppError::conflict("taken"), 409, "conflict"),
             (AppError::TooManyRequests("slow down".into()), 429, "rate_limited"),
