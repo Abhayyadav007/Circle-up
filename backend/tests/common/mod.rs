@@ -5,6 +5,7 @@
 //! * [`harness`]: [`harness::E2e`], the real router + Postgres (private schema)
 //!   + local storage + real transcoding worker, with client-flow helpers.
 //! * [`pods_catalog`] / [`pods`]: mock pods content, API helpers, [`pods::PodWorld`].
+//! * [`shop_catalog`]: mock stores, products and ad campaigns (seeded too).
 //! * [`world`]: [`world::MockWorld`], a populated world built through the API.
 //!
 //! `media.rs` and `catalog.rs` are `std`-only and are also compiled into the
@@ -18,4 +19,5 @@ pub mod harness;
 pub mod media;
 pub mod pods;
 pub mod pods_catalog;
+pub mod shop_catalog;
 pub mod world;

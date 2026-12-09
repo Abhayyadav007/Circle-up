@@ -9,8 +9,8 @@ mod common;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::catalog;
 use common::harness::{base_config, Scratch};
+use common::{catalog, shop_catalog};
 use sqlx::{Executor, PgPool};
 use uuid::Uuid;
 
@@ -197,6 +197,72 @@ async fn count(pool: &PgPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }
 
+/// Stores, products, tags, credits and campaigns from `shop_catalog`, with
+/// consistent money: balances equal the credit ledger, spend fits budgets.
+async fn assert_shop_seeded(pool: &PgPool) {
+    let stores = shop_catalog::STORES.len().min(catalog::creators().count());
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM stores").await,
+        stores as i64
+    );
+    let products: usize = shop_catalog::STORES[..stores]
+        .iter()
+        .map(|s| s.products.len())
+        .sum();
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM products").await,
+        products as i64
+    );
+    assert_eq!(
+        count(
+            pool,
+            "SELECT count(*) FROM products WHERE cardinality(variant_ready) = 1"
+        )
+        .await,
+        products as i64,
+        "product image variants generated"
+    );
+    assert!(
+        count(
+            pool,
+            "SELECT count(*) FROM product_tags WHERE video_id IS NOT NULL"
+        )
+        .await
+            > 0
+    );
+    assert!(
+        count(
+            pool,
+            "SELECT count(*) FROM product_tags WHERE post_id IS NOT NULL"
+        )
+        .await
+            > 0
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM campaigns").await,
+        shop_catalog::CAMPAIGNS.len().min(stores) as i64
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM creatives").await,
+        count(pool, "SELECT count(*) FROM campaigns").await
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM ad_credit_accounts a WHERE a.balance <> (SELECT sum(amount) FROM ad_credit_entries e WHERE e.user_id = a.user_id)").await,
+        0,
+        "balances match the credit ledger"
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM campaigns c WHERE c.spent_total <> (SELECT COALESCE(sum(spend), 0) FROM campaign_daily_stats d WHERE d.campaign_id = c.id) OR c.spent_total >= c.total_budget").await,
+        0,
+        "spend matches stats and fits the budget"
+    );
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM campaign_daily_stats WHERE day >= (now() AT TIME ZONE 'UTC')::date").await,
+        0,
+        "today's budget is left for live serving"
+    );
+}
+
 #[test]
 fn seed_refuses_without_explicit_url_and_yes() {
     let out = seed(&[]);
@@ -228,6 +294,7 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     assert!(!text(&out).contains(&db.url), "never prints the raw URL");
 
     let pool = db.pool().await;
+    assert_shop_seeded(&pool).await;
     // A real (non-mock) user who must survive every reset.
     sqlx::query("INSERT INTO users (username, email, password_hash) VALUES ('realuser', 'real@example.com', 'x')")
         .execute(&pool)
@@ -370,6 +437,13 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     assert_eq!(count(&pool, "SELECT count(*) FROM video_views").await, 0);
     assert_eq!(count(&pool, "SELECT count(*) FROM pods").await, 0);
     assert_eq!(count(&pool, "SELECT count(*) FROM pod_messages").await, 0);
+    for table in ["stores", "products", "campaigns", "ad_credit_accounts"] {
+        assert_eq!(
+            count(&pool, &format!("SELECT count(*) FROM {table}")).await,
+            0,
+            "{table}"
+        );
+    }
     assert_eq!(files_under(media.path()), 0, "all mock files deleted");
 
     pool.close().await;
