@@ -91,11 +91,15 @@ pub fn to_channel(state: &AppState, channel: Uuid, event: &ServerEvent<'_>) {
 }
 
 pub fn to_pod(state: &AppState, pod: Uuid, event: &ServerEvent<'_>) {
-    state.realtime().publish(&topic::pod(pod), event.to_payload());
+    state
+        .realtime()
+        .publish(&topic::pod(pod), event.to_payload());
 }
 
 pub fn to_user(state: &AppState, user: Uuid, event: &ServerEvent<'_>) {
-    state.realtime().publish(&topic::user(user), event.to_payload());
+    state
+        .realtime()
+        .publish(&topic::user(user), event.to_payload());
 }
 
 /// Tell the removed user's sockets (drops their subscriptions) and the pod.

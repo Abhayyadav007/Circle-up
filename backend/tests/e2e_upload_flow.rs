@@ -79,7 +79,13 @@ async fn full_creator_journey_through_the_running_worker() {
 
     // --- upload -> worker -> ready -------------------------------------
     let reel = e
-        .upload(&ava, "reel", "Golden hour", Asset::Reel { variant: 0 }, None)
+        .upload(
+            &ava,
+            "reel",
+            "Golden hour",
+            Asset::Reel { variant: 0 },
+            None,
+        )
         .await;
     let video = e
         .upload(
@@ -100,7 +106,10 @@ async fn full_creator_journey_through_the_running_worker() {
     assert_eq!(video_dto["status"], "ready", "{video_dto}");
     assert_eq!(reel_dto["kind"], "reel");
     assert_eq!(video_dto["kind"], "video");
-    assert_eq!((reel_dto["width"].as_i64(), reel_dto["height"].as_i64()), (Some(360), Some(640)));
+    assert_eq!(
+        (reel_dto["width"].as_i64(), reel_dto["height"].as_i64()),
+        (Some(360), Some(640))
+    );
     assert_eq!(
         (video_dto["width"].as_i64(), video_dto["height"].as_i64()),
         (Some(1280), Some(720))
@@ -116,7 +125,11 @@ async fn full_creator_journey_through_the_running_worker() {
     let master_text = String::from_utf8(master.body).unwrap();
     assert!(master_text.starts_with("#EXTM3U"), "{master_text}");
     let rungs = variants(&master_text);
-    assert_eq!(rungs.len(), 2, "720p source -> 360p + 720p, never 1080p: {master_text}");
+    assert_eq!(
+        rungs.len(),
+        2,
+        "720p source -> 360p + 720p, never 1080p: {master_text}"
+    );
     assert!(!master_text.contains("1080"), "{master_text}");
     for rung in &rungs {
         let playlist_url = sibling_url(&master_url, rung);
@@ -131,7 +144,9 @@ async fn full_creator_journey_through_the_running_worker() {
     let reel_master = e.fetch_media(reel_dto["hls_url"].as_str().unwrap()).await;
     let reel_rungs = variants(&String::from_utf8(reel_master.body).unwrap());
     assert_eq!(reel_rungs.len(), 1, "360-wide reel -> one 360p rung");
-    let thumb = e.fetch_media(video_dto["thumbnail_url"].as_str().unwrap()).await;
+    let thumb = e
+        .fetch_media(video_dto["thumbnail_url"].as_str().unwrap())
+        .await;
     assert_eq!(thumb.status, StatusCode::OK);
     assert_eq!(&thumb.body[..3], &[0xFF, 0xD8, 0xFF], "JPEG thumbnail");
 
@@ -145,7 +160,11 @@ async fn full_creator_journey_through_the_running_worker() {
     let reels = e.get_ok("/api/v1/reels", fan.auth()).await;
     assert_eq!(page_ids(&reels), vec![reel], "reels feed has only the reel");
     let videos = e.get_ok("/api/v1/videos", fan.auth()).await;
-    assert_eq!(page_ids(&videos), vec![video], "videos feed has only the long video");
+    assert_eq!(
+        page_ids(&videos),
+        vec![video],
+        "videos feed has only the long video"
+    );
     let found = e.get_ok("/api/v1/videos?q=old%20town", None).await;
     assert_eq!(page_ids(&found), vec![video]);
     let searched = e.get_ok("/api/v1/search/videos?q=golden", None).await;
@@ -158,7 +177,10 @@ async fn full_creator_journey_through_the_running_worker() {
     // Home feed: signed-out sees both; the fan sees them once following.
     let home = e.get_ok("/api/v1/feed", None).await;
     let home_ids = page_ids(&home);
-    assert!(home_ids.contains(&reel) && home_ids.contains(&video), "{home}");
+    assert!(
+        home_ids.contains(&reel) && home_ids.contains(&video),
+        "{home}"
+    );
     let (status, _) = e
         .call(
             Method::PUT,
@@ -180,13 +202,23 @@ async fn full_creator_journey_through_the_running_worker() {
     // --- engagement ----------------------------------------------------
     assert!(e.like_video(&fan, video).await.is_success());
     assert!(e.like_video(&fan, video).await.is_success(), "idempotent");
-    let thread = e.comment_video(&fan, video, "How long did this take?").await;
+    let thread = e
+        .comment_video(&fan, video, "How long did this take?")
+        .await;
     let ava_reply = e.reply(&ava, thread, "Two hours").await;
     assert_eq!(ava_reply["parent_id"], thread.to_string());
     let nested = e
-        .reply(&fan, ava_reply["id"].as_str().unwrap().parse().unwrap(), "Wow")
+        .reply(
+            &fan,
+            ava_reply["id"].as_str().unwrap().parse().unwrap(),
+            "Wow",
+        )
         .await;
-    assert_eq!(nested["parent_id"], thread.to_string(), "reply to a reply is flattened");
+    assert_eq!(
+        nested["parent_id"],
+        thread.to_string(),
+        "reply to a reply is flattened"
+    );
 
     let comments = e
         .get_ok(&format!("/api/v1/videos/{video}/comments"), fan.auth())
@@ -201,9 +233,14 @@ async fn full_creator_journey_through_the_running_worker() {
 
     // --- views ---------------------------------------------------------
     assert!(e.view(Some(&fan), video, 1_000).await, "first view counts");
-    assert!(!e.view(Some(&fan), video, 3_500).await, "deduped in the window");
+    assert!(
+        !e.view(Some(&fan), video, 3_500).await,
+        "deduped in the window"
+    );
     assert!(e.view(None, video, 800).await, "anonymous view counts");
-    let watched = e.get_ok(&format!("/api/v1/videos/{video}"), fan.auth()).await;
+    let watched = e
+        .get_ok(&format!("/api/v1/videos/{video}"), fan.auth())
+        .await;
     assert_eq!(watched["view_count"], 2);
     assert_eq!(watched["like_count"], 1);
     assert_eq!(watched["comment_count"], 3);
@@ -227,7 +264,9 @@ async fn full_creator_journey_through_the_running_worker() {
     assert_eq!(row["comment_count"], 3);
     assert!(row["failure_reason"].is_null());
 
-    let analytics = e.get_ok("/api/v1/studio/analytics?range=7d", ava.auth()).await;
+    let analytics = e
+        .get_ok("/api/v1/studio/analytics?range=7d", ava.auth())
+        .await;
     assert_eq!(analytics["totals"]["views"], 2);
     assert_eq!(analytics["series"].as_array().unwrap().len(), 7);
     assert_eq!(analytics["top_content"][0]["id"], video.to_string());
@@ -239,7 +278,10 @@ async fn full_creator_journey_through_the_running_worker() {
         .iter()
         .map(|c| c["body"].as_str().unwrap())
         .collect();
-    assert!(bodies.contains(&"How long did this take?"), "{studio_comments}");
+    assert!(
+        bodies.contains(&"How long did this take?"),
+        "{studio_comments}"
+    );
     assert!(bodies.contains(&"Wow"));
 
     // Settings: a new default visibility applies to the next upload.
@@ -254,14 +296,24 @@ async fn full_creator_journey_through_the_running_worker() {
     assert_eq!(status, StatusCode::OK, "{settings}");
     assert_eq!(settings["default_visibility"], "unlisted");
     let third = e
-        .upload(&ava, "reel", "Defaults apply", Asset::Reel { variant: 3 }, None)
+        .upload(
+            &ava,
+            "reel",
+            "Defaults apply",
+            Asset::Reel { variant: 3 },
+            None,
+        )
         .await;
     let third = e
         .wait_for_status(&ava, third, &["ready", "failed"], READY_TIMEOUT)
         .await;
     assert_eq!(third["visibility"], "unlisted");
     let reels = e.get_ok("/api/v1/reels", None).await;
-    assert_eq!(page_ids(&reels), vec![reel], "unlisted default stays out of feeds");
+    assert_eq!(
+        page_ids(&reels),
+        vec![reel],
+        "unlisted default stays out of feeds"
+    );
 
     e.finish().await;
 }
@@ -275,13 +327,20 @@ async fn finalize_twice_transcodes_once() {
         .upload(&ava, "reel", "Twice", Asset::Reel { variant: 0 }, None)
         .await;
     let (status, _) = e.finalize(&ava, id).await;
-    assert_eq!(status, StatusCode::OK, "second finalize is a no-op, not an error");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "second finalize is a no-op, not an error"
+    );
     let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM video_jobs")
         .fetch_one(&e.pool)
         .await
         .unwrap();
     assert_eq!(jobs, 1);
-    assert_eq!(e.drain_jobs().await, vec![JobOutcome::Ready { video_id: id }]);
+    assert_eq!(
+        e.drain_jobs().await,
+        vec![JobOutcome::Ready { video_id: id }]
+    );
 
     // Finalizing a ready video does not rewind or requeue it.
     let (status, dto) = e.finalize(&ava, id).await;
@@ -339,7 +398,12 @@ async fn deleting_a_comment_thread_removes_its_replies() {
     );
     // The video owner may delete a stranger's comment on their video.
     let (status, _) = e
-        .call(Method::DELETE, &format!("/api/v1/comments/{thread}"), ava.auth(), None)
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/comments/{thread}"),
+            ava.auth(),
+            None,
+        )
         .await;
     assert!(status.is_success(), "{status}");
     assert_eq!(

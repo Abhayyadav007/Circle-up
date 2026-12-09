@@ -45,7 +45,9 @@ pub fn pod_name(raw: &str) -> Result<String, AppError> {
 pub fn pod_description(raw: &str) -> Result<String, AppError> {
     let d = raw.trim();
     if d.chars().any(|c| c.is_control() && c != '\n') {
-        return Err(AppError::bad_request("description contains control characters"));
+        return Err(AppError::bad_request(
+            "description contains control characters",
+        ));
     }
     if d.chars().count() > POD_DESCRIPTION_MAX {
         return Err(AppError::bad_request(format!(
@@ -92,7 +94,10 @@ pub fn message_body(raw: &str) -> Result<String, AppError> {
     if body.is_empty() {
         return Err(AppError::bad_request("message cannot be empty"));
     }
-    if body.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+    if body
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
         return Err(AppError::bad_request("message contains control characters"));
     }
     if body.chars().count() > MESSAGE_MAX {
@@ -107,7 +112,9 @@ pub fn message_body(raw: &str) -> Result<String, AppError> {
 pub fn client_nonce(raw: Option<&str>) -> Result<Option<String>, AppError> {
     match raw {
         None => Ok(None),
-        Some(n) if !n.is_empty() && n.len() <= NONCE_MAX && n.bytes().all(|b| b.is_ascii_graphic()) => {
+        Some(n)
+            if !n.is_empty() && n.len() <= NONCE_MAX && n.bytes().all(|b| b.is_ascii_graphic()) =>
+        {
             Ok(Some(n.to_string()))
         }
         Some(_) => Err(AppError::bad_request(format!(
@@ -169,8 +176,7 @@ pub fn new_invite_code() -> String {
 /// cannot be a valid code (so the handler can answer 404 without a query).
 pub fn invite_code(raw: &str) -> Option<String> {
     let code = raw.trim().to_ascii_uppercase();
-    (code.len() == INVITE_LEN && code.bytes().all(|b| INVITE_ALPHABET.contains(&b)))
-        .then_some(code)
+    (code.len() == INVITE_LEN && code.bytes().all(|b| INVITE_ALPHABET.contains(&b))).then_some(code)
 }
 
 #[cfg(test)]
@@ -189,13 +195,20 @@ mod tests {
         assert!(bad(pod_name("   \t ")));
         assert!(bad(pod_name("bad\u{0007}bell")));
         assert!(bad(pod_name("two\nlines")));
-        assert_eq!(pod_name(&"é".repeat(50)).unwrap().chars().count(), 50, "chars, not bytes");
+        assert_eq!(
+            pod_name(&"é".repeat(50)).unwrap().chars().count(),
+            50,
+            "chars, not bytes"
+        );
         assert!(bad(pod_name(&"a".repeat(51))));
     }
 
     #[test]
     fn descriptions_allow_newlines_but_no_other_controls() {
-        assert_eq!(pod_description("  line one\nline two ").unwrap(), "line one\nline two");
+        assert_eq!(
+            pod_description("  line one\nline two ").unwrap(),
+            "line one\nline two"
+        );
         assert_eq!(pod_description("").unwrap(), "");
         assert!(bad(pod_description("nul\u{0000}")));
         assert!(pod_description(&"x".repeat(500)).is_ok());
@@ -223,23 +236,36 @@ mod tests {
         assert_eq!(message_body("こんにちは 👋🏽").unwrap(), "こんにちは 👋🏽");
         assert!(bad(message_body("")));
         assert!(bad(message_body(" \n\t ")));
-        assert!(bad(message_body("\u{200B}\u{FEFF}")), "invisible-only is blank");
+        assert!(
+            bad(message_body("\u{200B}\u{FEFF}")),
+            "invisible-only is blank"
+        );
         assert!(bad(message_body("esc\u{001b}[31m")));
-        assert!(message_body(&"🙂".repeat(4_000)).is_ok(), "4000 chars of 4 bytes each");
+        assert!(
+            message_body(&"🙂".repeat(4_000)).is_ok(),
+            "4000 chars of 4 bytes each"
+        );
         assert!(bad(message_body(&"a".repeat(4_001))));
     }
 
     #[test]
     fn nonces_reasons_mutes_and_queries() {
         assert_eq!(client_nonce(None).unwrap(), None);
-        assert_eq!(client_nonce(Some("abc-123")).unwrap().as_deref(), Some("abc-123"));
+        assert_eq!(
+            client_nonce(Some("abc-123")).unwrap().as_deref(),
+            Some("abc-123")
+        );
         assert!(bad(client_nonce(Some(""))));
         assert!(bad(client_nonce(Some("has space"))));
         assert!(bad(client_nonce(Some(&"n".repeat(65)))));
         assert!(bad(client_nonce(Some("ünï"))));
 
         assert_eq!(reason(None).unwrap(), None);
-        assert_eq!(reason(Some("  ")).unwrap(), None, "blank reason is no reason");
+        assert_eq!(
+            reason(Some("  ")).unwrap(),
+            None,
+            "blank reason is no reason"
+        );
         assert_eq!(reason(Some(" spam ")).unwrap().as_deref(), Some("spam"));
         assert!(bad(reason(Some(&"r".repeat(501)))));
 
@@ -252,7 +278,10 @@ mod tests {
 
         assert_eq!(search_query(None).unwrap(), None);
         assert_eq!(search_query(Some("  ")).unwrap(), None);
-        assert_eq!(search_query(Some(" film ")).unwrap().as_deref(), Some("film"));
+        assert_eq!(
+            search_query(Some(" film ")).unwrap().as_deref(),
+            Some("film")
+        );
         assert!(bad(search_query(Some(&"q".repeat(51)))));
     }
 
@@ -273,7 +302,10 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), INVITE_LEN);
         assert!(a.bytes().all(|c| INVITE_ALPHABET.contains(&c)), "{a}");
-        assert_eq!(invite_code(&format!("  {}  ", a.to_lowercase())), Some(a.clone()));
+        assert_eq!(
+            invite_code(&format!("  {}  ", a.to_lowercase())),
+            Some(a.clone())
+        );
         assert_eq!(invite_code(""), None);
         assert_eq!(invite_code("SHORT"), None);
         assert_eq!(invite_code("ABCDEFGHJ0"), None, "0 is not in the alphabet");

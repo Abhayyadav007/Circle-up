@@ -142,17 +142,32 @@ mod tests {
             (AppError::Denied("you are muted".into()), 403, "forbidden"),
             (AppError::NotFound("video"), 404, "not_found"),
             (AppError::conflict("taken"), 409, "conflict"),
-            (AppError::TooManyRequests("slow down".into()), 429, "rate_limited"),
+            (
+                AppError::TooManyRequests("slow down".into()),
+                429,
+                "rate_limited",
+            ),
             (AppError::Validation(vec![]), 422, "validation_error"),
             (AppError::Upstream("g".into()), 502, "upstream_error"),
             (AppError::Storage("s".into()), 502, "storage_error"),
             (AppError::Config("c".into()), 500, "internal_error"),
-            (AppError::Database(sqlx::Error::RowNotFound), 500, "internal_error"),
-            (AppError::Unexpected(anyhow::anyhow!("boom")), 500, "internal_error"),
+            (
+                AppError::Database(sqlx::Error::RowNotFound),
+                500,
+                "internal_error",
+            ),
+            (
+                AppError::Unexpected(anyhow::anyhow!("boom")),
+                500,
+                "internal_error",
+            ),
         ];
         for (err, status, code) in cases {
             let (s, body) = render(err).await;
-            assert_eq!((s.as_u16(), body["error"]["code"].as_str().unwrap()), (status, code));
+            assert_eq!(
+                (s.as_u16(), body["error"]["code"].as_str().unwrap()),
+                (status, code)
+            );
         }
     }
 

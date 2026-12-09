@@ -109,9 +109,15 @@ mod tests {
         use Role::*;
         assert!(can_moderate(Owner, Admin, false));
         assert!(can_moderate(Owner, Member, false));
-        assert!(!can_moderate(Owner, Owner, true), "owner cannot act on themself");
+        assert!(
+            !can_moderate(Owner, Owner, true),
+            "owner cannot act on themself"
+        );
         assert!(can_moderate(Admin, Member, false));
-        assert!(!can_moderate(Admin, Admin, false), "admins cannot act on each other");
+        assert!(
+            !can_moderate(Admin, Admin, false),
+            "admins cannot act on each other"
+        );
         assert!(!can_moderate(Admin, Admin, true));
         assert!(!can_moderate(Admin, Owner, false));
         assert!(!can_moderate(Member, Member, false));
@@ -131,9 +137,14 @@ mod tests {
 
         let later = now + Duration::minutes(5);
         let err = check_can_post(Role::Member, "text", Some(later), now).unwrap_err();
-        assert!(matches!(err, AppError::Denied(ref m) if m.contains("muted")), "{err}");
+        assert!(
+            matches!(err, AppError::Denied(ref m) if m.contains("muted")),
+            "{err}"
+        );
         // An expired mute no longer applies.
-        assert!(check_can_post(Role::Member, "text", Some(now - Duration::seconds(1)), now).is_ok());
+        assert!(
+            check_can_post(Role::Member, "text", Some(now - Duration::seconds(1)), now).is_ok()
+        );
         assert!(check_not_muted(Some(later), now).is_err());
         assert!(check_not_muted(None, now).is_ok());
     }
@@ -142,7 +153,10 @@ mod tests {
     fn message_ownership_rules() {
         let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
         assert!(can_edit_message(a, a));
-        assert!(!can_edit_message(b, a), "admins cannot rewrite others' words");
+        assert!(
+            !can_edit_message(b, a),
+            "admins cannot rewrite others' words"
+        );
         assert!(can_delete_message(a, Role::Member, a));
         assert!(!can_delete_message(b, Role::Member, a));
         assert!(can_delete_message(b, Role::Admin, a));

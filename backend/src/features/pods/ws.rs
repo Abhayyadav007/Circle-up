@@ -234,25 +234,40 @@ impl Conn {
         }
         if self.channels.len() >= MAX_SUBSCRIPTIONS {
             return self
-                .error("too_many_subscriptions", "unsubscribe from a channel first", Some(channel_id))
+                .error(
+                    "too_many_subscriptions",
+                    "unsubscribe from a channel first",
+                    Some(channel_id),
+                )
                 .await;
         }
         let pod = match member_channel(&self.state, self.user.id, channel_id).await {
             Ok((ch, _)) => ch.pod_id,
             Err(AppError::NotFound(_)) => {
-                return self.error("not_found", "channel not found", Some(channel_id)).await
+                return self
+                    .error("not_found", "channel not found", Some(channel_id))
+                    .await
             }
             Err(AppError::Forbidden) => {
                 return self
-                    .error("forbidden", "join the pod to read this channel", Some(channel_id))
+                    .error(
+                        "forbidden",
+                        "join the pod to read this channel",
+                        Some(channel_id),
+                    )
                     .await
             }
             Err(err) => {
                 tracing::warn!(%err, "ws subscribe failed");
-                return self.error("internal_error", "try again", Some(channel_id)).await;
+                return self
+                    .error("internal_error", "try again", Some(channel_id))
+                    .await;
             }
         };
-        let rx = self.state.realtime().subscribe(&topic::pod_channel(channel_id));
+        let rx = self
+            .state
+            .realtime()
+            .subscribe(&topic::pod_channel(channel_id));
         let task = forward(rx, self.out.clone(), self.user.id, Some(channel_id));
         self.channels.insert(channel_id, (pod, task));
         match self.pods.get_mut(&pod) {
@@ -285,7 +300,11 @@ impl Conn {
     async fn typing(&mut self, channel_id: Uuid) {
         if !self.channels.contains_key(&channel_id) {
             return self
-                .error("not_subscribed", "subscribe to the channel first", Some(channel_id))
+                .error(
+                    "not_subscribed",
+                    "subscribe to the channel first",
+                    Some(channel_id),
+                )
                 .await;
         }
         let now = Instant::now();
@@ -334,7 +353,10 @@ impl Conn {
                 }
             }
         }
-        let _ = self.out.send(Message::Text(payload.to_string().into())).await;
+        let _ = self
+            .out
+            .send(Message::Text(payload.to_string().into()))
+            .await;
     }
 }
 

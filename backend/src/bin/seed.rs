@@ -35,10 +35,10 @@ use std::sync::Arc;
 use circleup_backend::core::auth::password;
 use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
+use circleup_backend::features::pods::validate as pods_validate;
 use circleup_backend::features::posts::variants;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, Worker};
-use circleup_backend::features::pods::validate as pods_validate;
 use circleup_backend::features::videos::repository::{self as videos_repo, NewVideo};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use uuid::Uuid;
@@ -570,7 +570,11 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
             }
         }
         for (i, role) in &members {
-            let days = if *role == "owner" { 30 } else { rng.range(10, 29) as i32 };
+            let days = if *role == "owner" {
+                30
+            } else {
+                rng.range(10, 29) as i32
+            };
             sqlx::query(
                 "INSERT INTO pod_members (pod_id, user_id, role, joined_at)
                  VALUES ($1, $2, $3, now() - make_interval(days => $4))",
@@ -601,7 +605,11 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
             .await?;
 
             let announcement = ch.kind == "announcement";
-            let count = if announcement { rng.range(2, 3) } else { rng.range(8, 14) } as usize;
+            let count = if announcement {
+                rng.range(2, 3)
+            } else {
+                rng.range(8, 14)
+            } as usize;
             // Spread over the last 7 days, oldest first, never in the future.
             let mut sent: Vec<(Uuid, i32)> = Vec::new();
             for n in 0..count {
@@ -616,7 +624,8 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
                     .map(|(i, _)| *i)
                     .find(|i| *i != author && rng.chance(50))
                     .unwrap_or(spec.owner);
-                let body = pods_catalog::render_message(line, catalog::PERSONAS[mentioned].username);
+                let body =
+                    pods_catalog::render_message(line, catalog::PERSONAS[mentioned].username);
                 let minutes_ago = ((count - n) * 7 * 24 * 60 / (count + 1)) as i32 + 1;
                 let reply_to = (n > 0 && rng.chance(20)).then(|| sent[n - 1].0);
                 let id: Uuid = sqlx::query_scalar(
@@ -635,16 +644,19 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
                 if body.contains(&format!("@{}", catalog::PERSONAS[mentioned].username))
                     && mentioned != author
                 {
-                    sqlx::query("INSERT INTO pod_message_mentions (message_id, user_id) VALUES ($1, $2)")
-                        .bind(id)
-                        .bind(everyone[mentioned])
-                        .execute(db)
-                        .await?;
+                    sqlx::query(
+                        "INSERT INTO pod_message_mentions (message_id, user_id) VALUES ($1, $2)",
+                    )
+                    .bind(id)
+                    .bind(everyone[mentioned])
+                    .execute(db)
+                    .await?;
                 }
                 if rng.chance(40) {
                     for _ in 0..rng.range(1, 3) {
                         let who = members[rng.range(0, members.len() as u32 - 1) as usize].0;
-                        let emoji = catalog::pick(&pods_catalog::REACTIONS, rng.range(0, 3) as usize);
+                        let emoji =
+                            catalog::pick(&pods_catalog::REACTIONS, rng.range(0, 3) as usize);
                         reactions += sqlx::query(
                             "INSERT INTO pod_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3)
                              ON CONFLICT DO NOTHING",
@@ -677,7 +689,9 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
             }
         }
     }
-    Ok(format!("{pods} pods, {messages} pod messages, {reactions} reactions"))
+    Ok(format!(
+        "{pods} pods, {messages} pod messages, {reactions} reactions"
+    ))
 }
 
 #[cfg(test)]

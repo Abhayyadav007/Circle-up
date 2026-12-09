@@ -72,7 +72,11 @@ mod tests {
             assert!(rl.check_at(&"k", t0 + Duration::from_secs(i)).is_ok());
         }
         let retry = rl.check_at(&"k", t0 + Duration::from_secs(4)).unwrap_err();
-        assert_eq!(retry, Duration::from_secs(6), "oldest hit leaves the window at t0+10");
+        assert_eq!(
+            retry,
+            Duration::from_secs(6),
+            "oldest hit leaves the window at t0+10"
+        );
         // Rejected hits do not extend the window.
         assert!(rl.check_at(&"k", t0 + Duration::from_secs(10)).is_ok());
     }
@@ -96,7 +100,11 @@ mod tests {
         }
         let later = t0 + Duration::from_secs(1);
         rl.check_at(&usize::MAX, later).unwrap();
-        assert!(rl.tracked() < SWEEP_AT, "expired keys removed: {}", rl.tracked());
+        assert!(
+            rl.tracked() < SWEEP_AT,
+            "expired keys removed: {}",
+            rl.tracked()
+        );
     }
 
     #[test]

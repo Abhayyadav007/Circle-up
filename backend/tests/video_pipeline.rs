@@ -1024,7 +1024,10 @@ async fn reel_at_exactly_the_limit_is_published() {
 
     let outcome = worker.run_once().await.unwrap();
 
-    assert!(matches!(outcome, Some(JobOutcome::Ready { .. })), "{outcome:?}");
+    assert!(
+        matches!(outcome, Some(JobOutcome::Ready { .. })),
+        "{outcome:?}"
+    );
     assert_eq!(h.video(id).await.duration_ms, Some(90_000));
 
     h.db.drop().await;

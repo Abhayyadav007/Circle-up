@@ -100,24 +100,46 @@ impl SeedSchema {
 /// mentions, reactions and read cursors.
 async fn assert_seeded_pods(pool: &PgPool) {
     use common::pods_catalog::PODS;
-    assert_eq!(count(pool, "SELECT count(*) FROM pods").await, PODS.len() as i64);
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM pods").await,
+        PODS.len() as i64
+    );
     assert_eq!(
         count(pool, "SELECT count(*) FROM pod_channels").await,
         PODS.iter().map(|p| p.channels.len() as i64).sum::<i64>()
     );
     assert_eq!(
-        count(pool, "SELECT count(*) FROM pod_members WHERE role = 'owner'").await,
+        count(
+            pool,
+            "SELECT count(*) FROM pod_members WHERE role = 'owner'"
+        )
+        .await,
         PODS.len() as i64
     );
     assert_eq!(
-        count(pool, "SELECT count(*) FROM pod_members WHERE role = 'admin'").await,
+        count(
+            pool,
+            "SELECT count(*) FROM pod_members WHERE role = 'admin'"
+        )
+        .await,
         PODS.iter().map(|p| p.admins.len() as i64).sum::<i64>()
     );
     assert_eq!(
-        count(pool, "SELECT count(*) FROM pods WHERE visibility = 'private'").await,
+        count(
+            pool,
+            "SELECT count(*) FROM pods WHERE visibility = 'private'"
+        )
+        .await,
         PODS.iter().filter(|p| p.visibility == "private").count() as i64
     );
-    assert!(count(pool, "SELECT count(*) FROM pod_members WHERE role = 'member'").await > 0);
+    assert!(
+        count(
+            pool,
+            "SELECT count(*) FROM pod_members WHERE role = 'member'"
+        )
+        .await
+            > 0
+    );
     // Every non-announcement channel has chat; announcements only from admins.
     assert_eq!(
         count(
@@ -152,10 +174,21 @@ async fn assert_seeded_pods(pool: &PgPool) {
     );
     assert!(count(pool, "SELECT count(*) FROM pod_message_mentions").await > 0);
     assert!(count(pool, "SELECT count(*) FROM pod_reactions").await > 0);
-    assert!(count(pool, "SELECT count(*) FROM pod_messages WHERE reply_to_id IS NOT NULL").await > 0);
+    assert!(
+        count(
+            pool,
+            "SELECT count(*) FROM pod_messages WHERE reply_to_id IS NOT NULL"
+        )
+        .await
+            > 0
+    );
     assert!(count(pool, "SELECT count(*) FROM pod_read_states").await > 0);
     assert_eq!(
-        count(pool, "SELECT count(*) FROM pod_messages WHERE created_at > now()").await,
+        count(
+            pool,
+            "SELECT count(*) FROM pod_messages WHERE created_at > now()"
+        )
+        .await,
         0
     );
 }

@@ -188,7 +188,11 @@ mod tests {
         assert_eq!(hub.topic_count(), 1);
         drop(rx);
         assert_eq!(hub.publish("t", p("x")), 0);
-        assert_eq!(hub.topic_count(), 0, "topic freed once its last subscriber left");
+        assert_eq!(
+            hub.topic_count(),
+            0,
+            "topic freed once its last subscriber left"
+        );
     }
 
     #[tokio::test]
@@ -212,7 +216,10 @@ mod tests {
         assert!(!hub.disconnect(u), "one device still connected");
         assert!(hub.disconnect(u), "last connection closed");
         assert!(hub.online(&[u]).is_empty());
-        assert!(!hub.disconnect(v), "disconnecting an unknown user is harmless");
+        assert!(
+            !hub.disconnect(v),
+            "disconnecting an unknown user is harmless"
+        );
         assert!(hub.online(&[]).is_empty());
     }
 

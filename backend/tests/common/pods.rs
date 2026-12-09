@@ -41,12 +41,19 @@ pub async fn channels(e: &E2e, who: &Session, pod: Uuid) -> Vec<Value> {
 /// The pod's `general` channel id.
 pub async fn general(e: &E2e, who: &Session, pod: Uuid) -> Uuid {
     let list = channels(e, who, pod).await;
-    id(list.iter().find(|c| c["name"] == "general").expect("general channel"))
+    id(list
+        .iter()
+        .find(|c| c["name"] == "general")
+        .expect("general channel"))
 }
 
 pub async fn join_invite(e: &E2e, who: &Session, code: &str) -> (StatusCode, Value) {
-    e.post("/api/v1/pods/join", who.auth(), json!({ "invite_code": code }))
-        .await
+    e.post(
+        "/api/v1/pods/join",
+        who.auth(),
+        json!({ "invite_code": code }),
+    )
+    .await
 }
 
 pub async fn send(e: &E2e, who: &Session, channel: Uuid, body: Value) -> (StatusCode, Value) {
@@ -65,7 +72,13 @@ pub async fn say(e: &E2e, who: &Session, channel: Uuid, text: &str) -> Value {
     m
 }
 
-pub async fn react(e: &E2e, who: &Session, message: Uuid, emoji: &str, add: bool) -> (StatusCode, Value) {
+pub async fn react(
+    e: &E2e,
+    who: &Session,
+    message: Uuid,
+    emoji: &str,
+    add: bool,
+) -> (StatusCode, Value) {
     let method = if add { Method::PUT } else { Method::DELETE };
     let uri = format!(
         "/api/v1/pods/messages/{message}/reactions/{}",

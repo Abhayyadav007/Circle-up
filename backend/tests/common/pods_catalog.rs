@@ -42,7 +42,11 @@ pub const PODS: [MockPod; 4] = [
         visibility: "public",
         owner: 0,
         admins: &[4],
-        channels: &[text("general"), announcement("announcements"), text("gear-talk")],
+        channels: &[
+            text("general"),
+            announcement("announcements"),
+            text("gear-talk"),
+        ],
     },
     MockPod {
         name: "Weeknight Cooks",

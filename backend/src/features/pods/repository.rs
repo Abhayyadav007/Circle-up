@@ -105,10 +105,12 @@ pub async fn create_pod(db: &PgPool, new: NewPod<'_>) -> Result<Option<Uuid>, Ap
         .bind(new.owner_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO pod_channels (pod_id, name, kind, position) VALUES ($1, 'general', 'text', 0)")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO pod_channels (pod_id, name, kind, position) VALUES ($1, 'general', 'text', 0)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Some(id))
 }
@@ -269,10 +271,12 @@ pub async fn rotate_invite(db: &PgPool, id: Uuid) -> Result<String, AppError> {
 }
 
 pub async fn pod_by_invite(db: &PgPool, code: &str) -> Result<Option<Uuid>, AppError> {
-    Ok(sqlx::query_scalar("SELECT id FROM pods WHERE invite_code = $1")
-        .bind(code)
-        .fetch_optional(db)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT id FROM pods WHERE invite_code = $1")
+            .bind(code)
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
 // --------------------------------------------------------------- members --
@@ -914,16 +918,23 @@ pub async fn message_channel(
     db: &PgPool,
     id: Uuid,
 ) -> Result<Option<(Uuid, Option<DateTime<Utc>>, DateTime<Utc>)>, AppError> {
-    Ok(sqlx::query_as(
-        "SELECT channel_id, deleted_at, created_at FROM pod_messages WHERE id = $1",
+    Ok(
+        sqlx::query_as("SELECT channel_id, deleted_at, created_at FROM pod_messages WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
     )
-    .bind(id)
-    .fetch_optional(db)
-    .await?)
 }
 
 /// Edit a live message. `Ok(false)` if it is gone or deleted.
-pub async fn edit_message(db: &PgPool, id: Uuid, body: &str, mentions: &[String], pod: Uuid, author: Uuid) -> Result<bool, AppError> {
+pub async fn edit_message(
+    db: &PgPool,
+    id: Uuid,
+    body: &str,
+    mentions: &[String],
+    pod: Uuid,
+    author: Uuid,
+) -> Result<bool, AppError> {
     let mut tx = db.begin().await?;
     let n = sqlx::query(
         "UPDATE pod_messages SET body = $2, edited_at = now() WHERE id = $1 AND deleted_at IS NULL",
@@ -1000,7 +1011,9 @@ pub async fn set_reaction(
              ON CONFLICT DO NOTHING",
         )
     } else {
-        sqlx::query("DELETE FROM pod_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3")
+        sqlx::query(
+            "DELETE FROM pod_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3",
+        )
     }
     .bind(message)
     .bind(user)

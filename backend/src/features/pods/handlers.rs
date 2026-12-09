@@ -26,7 +26,11 @@ use super::policy::{self, Role};
 use super::repository::{self as repo, ChannelAccess, MessageRow, PodRow};
 use super::validate;
 
-const ICON_TYPES: [(&str, &str); 3] = [("image/jpeg", "jpg"), ("image/png", "png"), ("image/webp", "webp")];
+const ICON_TYPES: [(&str, &str); 3] = [
+    ("image/jpeg", "jpg"),
+    ("image/png", "png"),
+    ("image/webp", "webp"),
+];
 
 // ---------------------------------------------------------------- access --
 
@@ -104,7 +108,9 @@ fn user_ref(
         id,
         username,
         display_name,
-        avatar_url: avatar_key.map(|k| state.storage().get_url(&k)).or(avatar_url),
+        avatar_url: avatar_key
+            .map(|k| state.storage().get_url(&k))
+            .or(avatar_url),
     }
 }
 
@@ -127,7 +133,11 @@ fn pod_view(state: &AppState, row: PodRow, unread: (i64, i64)) -> PodDto {
     }
 }
 
-async fn pod_view_with_unread(state: &AppState, user: Uuid, row: PodRow) -> Result<PodDto, AppError> {
+async fn pod_view_with_unread(
+    state: &AppState,
+    user: Uuid,
+    row: PodRow,
+) -> Result<PodDto, AppError> {
     let unread = if row.my_role.is_some() {
         repo::pod_unread(state.db(), user, &[row.id])
             .await?
@@ -150,11 +160,17 @@ pub(crate) async fn message_views(
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let mut reactions: HashMap<Uuid, Vec<ReactionDto>> = HashMap::new();
     for (mid, emoji, count, me) in repo::reactions_for(state.db(), &ids, viewer).await? {
-        reactions.entry(mid).or_default().push(ReactionDto { emoji, count, me });
+        reactions
+            .entry(mid)
+            .or_default()
+            .push(ReactionDto { emoji, count, me });
     }
     let mut mentions: HashMap<Uuid, Vec<MentionDto>> = HashMap::new();
     for (mid, uid, username) in repo::mentions_for(state.db(), &ids).await? {
-        mentions.entry(mid).or_default().push(MentionDto { id: uid, username });
+        mentions
+            .entry(mid)
+            .or_default()
+            .push(MentionDto { id: uid, username });
     }
     Ok(rows
         .into_iter()
@@ -198,7 +214,11 @@ pub(crate) async fn message_views(
         .collect())
 }
 
-async fn one_message(state: &AppState, id: Uuid, viewer: Option<Uuid>) -> Result<MessageDto, AppError> {
+async fn one_message(
+    state: &AppState,
+    id: Uuid,
+    viewer: Option<Uuid>,
+) -> Result<MessageDto, AppError> {
     let row = repo::message_by_id(state.db(), id)
         .await?
         .ok_or(AppError::NotFound("message"))?;
@@ -276,7 +296,14 @@ pub async fn discover(
     let search = validate::search_query(q.q.as_deref())?;
     let params = page_params(q.cursor, q.limit);
     let limit = params.limit();
-    let rows = repo::discover(state.db(), user.id, search.as_deref(), params.decode_cursor()?, limit).await?;
+    let rows = repo::discover(
+        state.db(),
+        user.id,
+        search.as_deref(),
+        params.decode_cursor()?,
+        limit,
+    )
+    .await?;
     let page = Page::build(rows, limit, |p| Cursor {
         created_at: p.created_at,
         id: p.id,
@@ -325,9 +352,13 @@ pub async fn update_pod(
             && rest.len() <= 64
             && !rest.contains('/')
             && !rest.contains("..")
-            && ICON_TYPES.iter().any(|(_, ext)| rest.ends_with(&format!(".{ext}")));
+            && ICON_TYPES
+                .iter()
+                .any(|(_, ext)| rest.ends_with(&format!(".{ext}")));
         if !valid {
-            return Err(AppError::bad_request("icon_key does not belong to this pod"));
+            return Err(AppError::bad_request(
+                "icon_key does not belong to this pod",
+            ));
         }
     }
     repo::update_pod(
@@ -377,7 +408,10 @@ pub async fn icon_upload(
         .ok_or_else(|| AppError::bad_request("content_type must be jpeg, png or webp"))?;
     let key = build_key(&format!("pods/{id}/icon"), ext);
     Ok(Json(
-        state.storage().presign_upload(&key, &body.content_type).await?,
+        state
+            .storage()
+            .presign_upload(&key, &body.content_type)
+            .await?,
     ))
 }
 
@@ -474,7 +508,14 @@ fn member_view(
 ) -> MemberDto {
     MemberDto {
         online: online.contains(&m.user_id),
-        user: user_ref(state, m.user_id, m.username, m.display_name, m.avatar_key, m.avatar_url),
+        user: user_ref(
+            state,
+            m.user_id,
+            m.username,
+            m.display_name,
+            m.avatar_key,
+            m.avatar_url,
+        ),
         role: m.role,
         joined_at: m.joined_at,
         muted_until: m.muted_until,
@@ -593,7 +634,14 @@ pub async fn list_bans(
             .items
             .into_iter()
             .map(|b| BanDto {
-                user: user_ref(&state, b.user_id, b.username, b.display_name, b.avatar_key, b.avatar_url),
+                user: user_ref(
+                    &state,
+                    b.user_id,
+                    b.username,
+                    b.display_name,
+                    b.avatar_key,
+                    b.avatar_url,
+                ),
                 reason: b.reason,
                 banned_by: b.banned_by,
                 created_at: b.created_at,
@@ -695,7 +743,9 @@ pub async fn create_channel(
     let kind = body.kind.unwrap_or(ChannelKind::Text);
     match repo::create_channel(state.db(), id, &name, kind.as_str()).await? {
         repo::ChannelCreate::Created(c) => Ok((StatusCode::CREATED, Json(channel_view(c)))),
-        repo::ChannelCreate::NameTaken => Err(AppError::conflict("a channel with that name exists")),
+        repo::ChannelCreate::NameTaken => {
+            Err(AppError::conflict("a channel with that name exists"))
+        }
         repo::ChannelCreate::TooMany => Err(AppError::conflict(format!(
             "a pod can have at most {} channels",
             validate::MAX_CHANNELS_PER_POD
@@ -741,7 +791,11 @@ pub async fn delete_channel(
     if !repo::delete_channel(state.db(), ch.pod_id, cid).await? {
         return Err(AppError::conflict("a pod must keep at least one channel"));
     }
-    events::to_channel(&state, cid, &ServerEvent::ChannelDeleted { channel_id: cid });
+    events::to_channel(
+        &state,
+        cid,
+        &ServerEvent::ChannelDeleted { channel_id: cid },
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -985,7 +1039,11 @@ pub async fn mark_read(
     member_channel(&state, user.id, cid).await?;
     let at = match repo::message_channel(state.db(), body.message_id).await? {
         Some((ch, _, created_at)) if ch == cid => created_at,
-        _ => return Err(AppError::bad_request("message_id must be a message in this channel")),
+        _ => {
+            return Err(AppError::bad_request(
+                "message_id must be a message in this channel",
+            ))
+        }
     };
     repo::mark_read(state.db(), cid, user.id, body.message_id, at).await?;
     Ok(StatusCode::NO_CONTENT)

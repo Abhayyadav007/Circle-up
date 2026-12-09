@@ -56,7 +56,10 @@ mod tests {
         assert!(parse_mentions("mail me@example.com").is_empty());
         assert!(parse_mentions("@ab is too short").is_empty());
         assert!(parse_mentions(&format!("@{}", "a".repeat(31))).is_empty());
-        assert_eq!(parse_mentions(&format!("@{}", "a".repeat(30))), vec!["a".repeat(30)]);
+        assert_eq!(
+            parse_mentions(&format!("@{}", "a".repeat(30))),
+            vec!["a".repeat(30)]
+        );
         assert!(parse_mentions("@ @@ @!").is_empty());
         assert!(parse_mentions("").is_empty());
     }
@@ -64,7 +67,10 @@ mod tests {
     #[test]
     fn handles_unicode_and_punctuation_boundaries() {
         assert_eq!(parse_mentions("(@cleo)"), vec!["cleo"]);
-        assert!(parse_mentions("hello@cleo").is_empty(), "looks like an email");
+        assert!(
+            parse_mentions("hello@cleo").is_empty(),
+            "looks like an email"
+        );
         assert_eq!(parse_mentions("héllo @cleo"), vec!["cleo"]);
         assert_eq!(parse_mentions("🎉@dev🎉"), vec!["dev"]);
         assert_eq!(parse_mentions("@@cleo"), vec!["cleo"]);

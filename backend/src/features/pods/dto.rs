@@ -280,7 +280,10 @@ mod tests {
 
     #[test]
     fn enums_use_lowercase_wire_names() {
-        assert_eq!(serde_json::to_value(ChannelKind::Announcement).unwrap(), "announcement");
+        assert_eq!(
+            serde_json::to_value(ChannelKind::Announcement).unwrap(),
+            "announcement"
+        );
         assert_eq!(PodVisibility::Private.as_str(), "private");
         assert!(serde_json::from_str::<PodVisibility>("\"secret\"").is_err());
     }
