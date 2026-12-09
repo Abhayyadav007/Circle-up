@@ -32,6 +32,7 @@ pub struct Config {
     pub jwt: JwtConfig,
     pub google_oauth: GoogleOAuthConfig,
     pub storage: StorageConfig,
+    pub video: VideoLimits,
 }
 
 #[derive(Debug, Clone)]
@@ -70,6 +71,28 @@ pub struct StorageConfig {
     /// Directory the local dev storage backend writes to (used only when R2 is
     /// not configured).
     pub local_dir: String,
+}
+
+/// Upload limits for the `videos` slice (and the transcoder, which re-checks
+/// duration after `ffprobe`).
+#[derive(Debug, Clone)]
+pub struct VideoLimits {
+    /// Largest accepted source upload (`VIDEO_MAX_BYTES`).
+    pub max_bytes: u64,
+    /// Longest accepted long video, in seconds (`VIDEO_MAX_SECS`).
+    pub max_secs: u32,
+    /// Longest accepted reel, in seconds (`REEL_MAX_SECS`).
+    pub reel_max_secs: u32,
+}
+
+impl Default for VideoLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: 1024 * 1024 * 1024,
+            max_secs: 15 * 60,
+            reel_max_secs: 90,
+        }
+    }
 }
 
 impl StorageConfig {
@@ -122,6 +145,15 @@ impl Config {
                 presign_ttl_secs: parse_or("R2_PRESIGN_TTL_SECS", 900)?,
                 local_dir: opt("LOCAL_STORAGE_DIR").unwrap_or_else(|| "./uploads".into()),
             },
+
+            video: {
+                let d = VideoLimits::default();
+                VideoLimits {
+                    max_bytes: parse_or("VIDEO_MAX_BYTES", d.max_bytes)?,
+                    max_secs: parse_or("VIDEO_MAX_SECS", d.max_secs)?,
+                    reel_max_secs: parse_or("REEL_MAX_SECS", d.reel_max_secs)?,
+                }
+            },
         })
     }
 }
@@ -144,5 +176,18 @@ where
             .parse::<T>()
             .map_err(|e| AppError::Config(format!("invalid {key}: {e}"))),
         _ => Ok(default),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn video_limits_default_to_spec_values() {
+        let limits = VideoLimits::default();
+        assert_eq!(limits.max_bytes, 1024 * 1024 * 1024);
+        assert_eq!(limits.max_secs, 900);
+        assert_eq!(limits.reel_max_secs, 90);
     }
 }
