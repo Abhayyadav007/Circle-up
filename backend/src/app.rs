@@ -48,7 +48,8 @@ pub fn router(state: AppState) -> Router {
         .merge(features::video_feeds::routes::router())
         .merge(features::views::routes::router())
         .merge(features::studio::routes::router())
-        .merge(features::pods::routes::router());
+        .merge(features::pods::routes::router())
+        .merge(features::live::routes::router());
 
     Router::new()
         .route("/", get(root))
@@ -80,16 +81,23 @@ async fn get_media(State(state): State<AppState>, Path(key): Path<String>) -> Re
         Ok(Some((bytes, content_type))) => (
             [
                 (header::CONTENT_TYPE, content_type),
-                (
-                    header::CACHE_CONTROL,
-                    "public, max-age=31536000, immutable".to_string(),
-                ),
+                (header::CACHE_CONTROL, media_cache_control(&key).to_string()),
             ],
             bytes,
         )
             .into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => err.into_response(),
+    }
+}
+
+/// Live playlists change every few seconds; everything else we store is
+/// written once under a unique key.
+fn media_cache_control(key: &str) -> &'static str {
+    if key.starts_with("live/") && key.ends_with(".m3u8") {
+        "no-cache"
+    } else {
+        "public, max-age=31536000, immutable"
     }
 }
 

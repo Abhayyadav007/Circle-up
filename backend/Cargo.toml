@@ -76,6 +76,7 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 async-trait = "0.1"
+sha2 = "0.10"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
