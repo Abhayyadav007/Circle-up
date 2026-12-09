@@ -10,6 +10,7 @@ use crate::core::auth::current_user::{CurrentUser, MaybeUser};
 use crate::core::error::AppError;
 use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
+use crate::core::storage::avatar_url;
 use crate::core::storage::{build_key, PresignedUpload};
 
 use super::dto::{CreatePostRequest, CreateUploadRequest, ImageVariants, PostAuthor, PostView};
@@ -133,7 +134,11 @@ pub(crate) fn view(state: &AppState, row: PostRow) -> PostView {
             id: row.author_id,
             username: row.author_username,
             display_name: row.author_display_name,
-            avatar_url: row.author_avatar_url,
+            avatar_url: avatar_url(
+                state.storage().as_ref(),
+                row.author_avatar_key.as_deref(),
+                row.author_avatar_url,
+            ),
         },
         like_count: row.like_count,
         comment_count: row.comment_count,

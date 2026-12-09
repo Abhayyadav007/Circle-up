@@ -42,6 +42,7 @@ pub struct CommentRow {
     pub author_id: Uuid,
     pub author_username: String,
     pub author_avatar_url: Option<String>,
+    pub author_avatar_key: Option<String>,
     /// Author of the post/video this comment is on (for delete permission).
     pub target_author_id: Uuid,
     pub reply_count: i64,
@@ -70,6 +71,7 @@ const SELECT_COMMENT: &str = r#"
            u.id          AS author_id,
            u.username    AS author_username,
            u.avatar_url  AS author_avatar_url,
+           u.avatar_key  AS author_avatar_key,
            COALESCE(p.author_id, v.author_id) AS target_author_id,
            (SELECT count(*) FROM comments r WHERE r.parent_id = c.id) AS reply_count
       FROM comments c

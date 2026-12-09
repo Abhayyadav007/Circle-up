@@ -148,6 +148,17 @@ pub trait StorageService: Send + Sync {
     }
 }
 
+/// An author's avatar URL: from `avatar_key` when set (keys, not URLs, are
+/// the source of truth), else the legacy stored `avatar_url` (e.g. a Google
+/// profile picture).
+pub fn avatar_url(
+    storage: &dyn StorageService,
+    key: Option<&str>,
+    legacy_url: Option<String>,
+) -> Option<String> {
+    key.map(|k| storage.get_url(k)).or(legacy_url)
+}
+
 /// Build a namespaced object key, e.g. `posts/<uuid>/<uuid>.jpg`.
 pub fn build_key(prefix: &str, ext: &str) -> String {
     let ext = ext.trim_start_matches('.');

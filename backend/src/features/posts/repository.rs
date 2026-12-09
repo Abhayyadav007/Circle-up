@@ -22,6 +22,7 @@ pub struct PostRow {
     pub author_username: String,
     pub author_display_name: Option<String>,
     pub author_avatar_url: Option<String>,
+    pub author_avatar_key: Option<String>,
     pub like_count: i64,
     pub comment_count: i64,
     pub liked_by_me: bool,
@@ -44,6 +45,7 @@ pub const SELECT_POST: &str = r#"
            u.username      AS author_username,
            u.display_name  AS author_display_name,
            u.avatar_url    AS author_avatar_url,
+           u.avatar_key    AS author_avatar_key,
            (SELECT count(*) FROM likes    l WHERE l.post_id = p.id) AS like_count,
            (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
            EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked_by_me

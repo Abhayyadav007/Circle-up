@@ -11,6 +11,7 @@ use crate::core::auth::current_user::{CurrentUser, MaybeUser};
 use crate::core::error::AppError;
 use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
+use crate::core::storage::avatar_url;
 use crate::features::videos::repository as videos;
 
 use super::dto::{validate_body, CommentAuthor, CommentView, CreateCommentRequest};
@@ -53,7 +54,7 @@ pub async fn list(
         limit,
     )
     .await?;
-    Ok(Json(page(rows, viewer, limit)))
+    Ok(Json(page(&state, rows, viewer, limit)))
 }
 
 // ----------------------------------------------------------------- videos --
@@ -84,7 +85,7 @@ pub async fn list_on_video(
         limit,
     )
     .await?;
-    Ok(Json(page(rows, viewer, limit)))
+    Ok(Json(page(&state, rows, viewer, limit)))
 }
 
 // ---------------------------------------------------------------- replies --
@@ -110,7 +111,7 @@ pub async fn list_replies(
     let parent = visible_comment(&state, viewer, id).await?;
     let limit = params.limit();
     let rows = repository::replies(state.db(), parent.id, params.decode_cursor()?, limit).await?;
-    Ok(Json(page(rows, viewer, limit)))
+    Ok(Json(page(&state, rows, viewer, limit)))
 }
 
 // ----------------------------------------------------------------- delete --
@@ -139,7 +140,7 @@ async fn add(
 ) -> Result<(StatusCode, Json<CommentView>), AppError> {
     let text = validate_body(body)?;
     let row = repository::create(state.db(), target, user.id, &text, parent).await?;
-    Ok((StatusCode::CREATED, Json(view(row, Some(user.id)))))
+    Ok((StatusCode::CREATED, Json(view(state, row, Some(user.id)))))
 }
 
 /// Videos follow `videos::repository::visible_to`: a private (or unfinished)
@@ -172,15 +173,24 @@ async fn visible_comment(
     Ok(row)
 }
 
-fn page(rows: Vec<CommentRow>, viewer: Option<Uuid>, limit: i64) -> Page<CommentView> {
+fn page(
+    state: &AppState,
+    rows: Vec<CommentRow>,
+    viewer: Option<Uuid>,
+    limit: i64,
+) -> Page<CommentView> {
     let rows = Page::build(rows, limit, CommentRow::cursor);
     Page {
-        items: rows.items.into_iter().map(|r| view(r, viewer)).collect(),
+        items: rows
+            .items
+            .into_iter()
+            .map(|r| view(state, r, viewer))
+            .collect(),
         next_cursor: rows.next_cursor,
     }
 }
 
-fn view(row: CommentRow, viewer: Option<Uuid>) -> CommentView {
+fn view(state: &AppState, row: CommentRow, viewer: Option<Uuid>) -> CommentView {
     CommentView {
         can_delete: may_delete(viewer, row.author_id, row.target_author_id),
         id: row.id,
@@ -189,7 +199,11 @@ fn view(row: CommentRow, viewer: Option<Uuid>) -> CommentView {
         author: CommentAuthor {
             id: row.author_id,
             username: row.author_username,
-            avatar_url: row.author_avatar_url,
+            avatar_url: avatar_url(
+                state.storage().as_ref(),
+                row.author_avatar_key.as_deref(),
+                row.author_avatar_url,
+            ),
         },
         parent_id: row.parent_id,
         reply_count: row.reply_count,

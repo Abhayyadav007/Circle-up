@@ -8,6 +8,7 @@ use crate::core::error::AppError;
 use crate::core::pagination::Cursor;
 
 use super::dto::UserSummary;
+use crate::core::storage::{avatar_url, StorageService};
 
 pub async fn user_id_by_username(db: &PgPool, username: &str) -> Result<Option<Uuid>, AppError> {
     Ok(
@@ -57,6 +58,7 @@ pub struct EdgeRow {
     pub username: String,
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
+    pub avatar_key: Option<String>,
     pub edge_created_at: DateTime<Utc>,
 }
 
@@ -67,12 +69,12 @@ impl EdgeRow {
             id: self.id,
         }
     }
-    pub fn into_summary(self) -> UserSummary {
+    pub fn into_summary(self, storage: &dyn StorageService) -> UserSummary {
         UserSummary {
             id: self.id,
             username: self.username,
             display_name: self.display_name,
-            avatar_url: self.avatar_url,
+            avatar_url: avatar_url(storage, self.avatar_key.as_deref(), self.avatar_url),
         }
     }
 }
@@ -92,7 +94,7 @@ pub async fn list_edges(
     };
     let sql = format!(
         r#"
-        SELECT u.id, u.username, u.display_name, u.avatar_url,
+        SELECT u.id, u.username, u.display_name, u.avatar_url, u.avatar_key,
                f.created_at AS edge_created_at
           FROM follows f
           JOIN users u ON u.id = {join_col}
