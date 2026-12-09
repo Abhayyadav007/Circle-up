@@ -75,3 +75,36 @@ export function useLeavePod(podId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: podKeys.all }),
   });
 }
+
+export function useMembers(podId: string) {
+  const q = useInfiniteQuery({
+    queryKey: podKeys.members(podId),
+    queryFn: ({ pageParam }) => podsApi.members(podId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+  return { ...q, members: q.data?.pages.flatMap((p) => p.items) ?? [] };
+}
+
+/** Role change, mute/unmute, kick and ban: all refresh the member list (and bans). */
+export function useModeration(podId: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: podKeys.members(podId) });
+    void qc.invalidateQueries({ queryKey: podKeys.bans(podId) });
+    void qc.invalidateQueries({ queryKey: podKeys.pod(podId) });
+  };
+  const opts = { onSuccess: refresh };
+  return {
+    setRole: useMutation({ mutationFn: (v: { userId: string; role: "admin" | "member" }) => podsApi.setRole(podId, v.userId, v.role), ...opts }),
+    mute: useMutation({ mutationFn: (v: { userId: string; minutes: number }) => podsApi.mute(podId, v.userId, v.minutes), ...opts }),
+    unmute: useMutation({ mutationFn: (userId: string) => podsApi.unmute(podId, userId), ...opts }),
+    kick: useMutation({ mutationFn: (userId: string) => podsApi.kick(podId, userId), ...opts }),
+    ban: useMutation({ mutationFn: (v: { userId: string; reason?: string }) => podsApi.ban(podId, v.userId, v.reason), ...opts }),
+    unban: useMutation({ mutationFn: (userId: string) => podsApi.unban(podId, userId), ...opts }),
+  };
+}
+
+export function useBans(podId: string, enabled: boolean) {
+  return useQuery({ queryKey: podKeys.bans(podId), queryFn: () => podsApi.bans(podId), enabled });
+}
