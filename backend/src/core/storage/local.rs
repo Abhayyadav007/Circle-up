@@ -131,3 +131,22 @@ fn content_type_for(path: &Path) -> String {
     }
     .to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn download_reads_stored_bytes_and_none_when_missing() {
+        let dir = std::env::temp_dir().join(format!("circleup-local-{}", uuid::Uuid::new_v4()));
+        let s = LocalStorage::new(dir.to_str().unwrap(), "http://x", 900);
+        s.upload("posts/u/a.jpg", "image/jpeg", b"abc".to_vec())
+            .await
+            .unwrap();
+        let got = s.download("posts/u/a.jpg").await.unwrap();
+        let missing = s.download("posts/u/b.jpg").await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got.as_deref(), Some(&b"abc"[..]));
+        assert!(missing.is_none());
+    }
+}

@@ -10,6 +10,7 @@
 //! | `get_url`                    | local `/media` URL if the file exists, else R2 URL |
 //! | `upload` / `presign_upload`  | local disk only — dev uploads never reach R2 |
 //! | `fetch` / `serves_media`     | local disk (the `/media` route)             |
+//! | `download`                   | local disk, else R2 (server-side processing) |
 //! | `delete` / `delete_prefix`   | both tiers; a missing object is not an error |
 
 use std::sync::Arc;
@@ -78,6 +79,13 @@ impl StorageService for HybridStorage {
         self.local.fetch(key).await
     }
 
+    async fn download(&self, key: &str) -> Result<Option<Vec<u8>>, AppError> {
+        match self.local.download(key).await? {
+            Some(bytes) => Ok(Some(bytes)),
+            None => self.remote.download(key).await,
+        }
+    }
+
     fn serves_media(&self) -> bool {
         true
     }
@@ -131,6 +139,9 @@ mod tests {
             }
             self.deleted.lock().unwrap().push(key.to_string());
             Ok(())
+        }
+        async fn download(&self, key: &str) -> Result<Option<Vec<u8>>, AppError> {
+            Ok((key == "posts/u1/only-in-r2.jpg").then(|| b"r2-bytes".to_vec()))
         }
         async fn delete_prefix(&self, prefix: &str) -> Result<(), AppError> {
             self.deleted_prefixes
@@ -277,6 +288,30 @@ mod tests {
         assert!(f
             .hybrid
             .fetch("posts/u1/missing.jpg")
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn download_prefers_local_then_falls_back_to_remote() {
+        let f = fixture();
+        put_local(&f, "posts/u1/a.jpg");
+        assert_eq!(
+            f.hybrid.download("posts/u1/a.jpg").await.unwrap().unwrap(),
+            b"bytes"
+        );
+        assert_eq!(
+            f.hybrid
+                .download("posts/u1/only-in-r2.jpg")
+                .await
+                .unwrap()
+                .unwrap(),
+            b"r2-bytes"
+        );
+        assert!(f
+            .hybrid
+            .download("posts/u1/nowhere.jpg")
             .await
             .unwrap()
             .is_none());

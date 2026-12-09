@@ -15,6 +15,8 @@ pub struct PostRow {
     pub id: Uuid,
     pub caption: String,
     pub image_key: String,
+    pub image_thumb_key: Option<String>,
+    pub image_medium_key: Option<String>,
     pub created_at: DateTime<Utc>,
     pub author_id: Uuid,
     pub author_username: String,
@@ -37,7 +39,7 @@ impl PostRow {
 /// `$1` is bound to the viewer's user id (or NULL for anonymous) for the
 /// `liked_by_me` sub-select. Append your own `WHERE` / `ORDER BY` / `LIMIT`.
 pub const SELECT_POST: &str = r#"
-    SELECT p.id, p.caption, p.image_key, p.created_at,
+    SELECT p.id, p.caption, p.image_key, p.image_thumb_key, p.image_medium_key, p.created_at,
            u.id            AS author_id,
            u.username      AS author_username,
            u.display_name  AS author_display_name,
@@ -78,14 +80,65 @@ pub async fn by_id(
         .await?)
 }
 
-/// `image_key` is returned so the caller can also clean up the R2 object.
+/// Record a post's variant keys (both at once, see migration 0010).
+pub async fn set_variants(
+    db: &PgPool,
+    id: Uuid,
+    thumb_key: &str,
+    medium_key: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE posts SET image_thumb_key = $2, image_medium_key = $3 WHERE id = $1")
+        .bind(id)
+        .bind(thumb_key)
+        .bind(medium_key)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// `(id, image_key)` of posts without variants, id order, after `after`.
+pub async fn without_variants(
+    db: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<(Uuid, String)>, AppError> {
+    Ok(sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT id, image_key FROM posts
+          WHERE image_thumb_key IS NULL AND ($1::uuid IS NULL OR id > $1)
+          ORDER BY id
+          LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Object keys of a deleted post: the original plus any variants.
+#[derive(Debug, sqlx::FromRow)]
+pub struct DeletedKeys {
+    pub image_key: String,
+    pub image_thumb_key: Option<String>,
+    pub image_medium_key: Option<String>,
+}
+
+impl DeletedKeys {
+    pub fn all(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.image_key.as_str())
+            .chain(self.image_thumb_key.as_deref())
+            .chain(self.image_medium_key.as_deref())
+    }
+}
+
+/// The keys are returned so the caller can also clean up the stored objects.
 pub async fn delete_owned(
     db: &PgPool,
     id: Uuid,
     owner_id: Uuid,
-) -> Result<Option<String>, AppError> {
-    Ok(sqlx::query_scalar::<_, String>(
-        "DELETE FROM posts WHERE id = $1 AND author_id = $2 RETURNING image_key",
+) -> Result<Option<DeletedKeys>, AppError> {
+    Ok(sqlx::query_as::<_, DeletedKeys>(
+        "DELETE FROM posts WHERE id = $1 AND author_id = $2
+         RETURNING image_key, image_thumb_key, image_medium_key",
     )
     .bind(id)
     .bind(owner_id)

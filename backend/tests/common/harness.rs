@@ -156,6 +156,11 @@ impl E2e {
         }
     }
 
+    /// The private schema this harness's pool uses.
+    pub fn schema(&self) -> &str {
+        &self.schema
+    }
+
     /// The scratch directory local storage writes to.
     pub fn media_root(&self) -> &Path {
         self.media_root.path()

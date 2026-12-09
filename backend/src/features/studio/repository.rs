@@ -24,6 +24,9 @@ pub struct ContentRow {
     pub status: Option<String>,
     pub visibility: Option<String>,
     pub media_key: Option<String>,
+    /// Post image variants; always NULL for videos.
+    pub image_thumb_key: Option<String>,
+    pub image_medium_key: Option<String>,
     pub created_at: DateTime<Utc>,
     pub published_at: Option<DateTime<Utc>>,
     pub duration_ms: Option<i32>,
@@ -53,7 +56,9 @@ pub async fn list_content(
         r#"
         SELECT * FROM (
             SELECT v.id, v.kind, v.title, v.status, v.visibility,
-                   v.thumbnail_key AS media_key, v.created_at, v.published_at, v.duration_ms,
+                   v.thumbnail_key AS media_key,
+                   NULL::text AS image_thumb_key, NULL::text AS image_medium_key,
+                   v.created_at, v.published_at, v.duration_ms,
                    (SELECT count(*) FROM video_views vv WHERE vv.video_id = v.id) AS view_count,
                    (SELECT count(*) FROM likes l WHERE l.video_id = v.id)          AS like_count,
                    (SELECT count(*) FROM comments c WHERE c.video_id = v.id)       AS comment_count,
@@ -66,7 +71,8 @@ pub async fn list_content(
                AND ($3::text IS NULL OR v.visibility = $3)
             UNION ALL
             SELECT p.id, 'post', p.caption, NULL, NULL,
-                   p.image_key, p.created_at, NULL, NULL,
+                   p.image_key, p.image_thumb_key, p.image_medium_key,
+                   p.created_at, NULL, NULL,
                    NULL,
                    (SELECT count(*) FROM likes l WHERE l.post_id = p.id),
                    (SELECT count(*) FROM comments c WHERE c.post_id = p.id),

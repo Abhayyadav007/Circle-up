@@ -10,6 +10,7 @@ use crate::core::error::AppError;
 use crate::core::pagination::{Cursor, Page, PageParams};
 use crate::core::state::AppState;
 use crate::core::storage::StorageService;
+use crate::features::posts::dto::ImageVariants;
 
 use super::dto::{
     AnalyticsQuery, AnalyticsResponse, CommentAuthor, CommentTarget, ContentItem, ContentQuery,
@@ -212,6 +213,11 @@ fn content_item(row: ContentRow, storage: &dyn StorageService) -> ContentItem {
         status: row.status,
         visibility: row.visibility,
         thumbnail_url: row.media_key.map(|k| storage.get_url(&k)),
+        image_variants: ImageVariants::from_keys(
+            row.image_thumb_key.as_deref(),
+            row.image_medium_key.as_deref(),
+            |k| storage.get_url(k),
+        ),
         created_at: row.created_at,
         published_at: row.published_at,
         duration_ms: row.duration_ms,
