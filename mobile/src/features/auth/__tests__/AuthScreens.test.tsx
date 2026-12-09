@@ -59,26 +59,28 @@ describe("<LoginScreen />", () => {
   });
 });
 
+const signupProps = {} as unknown;
+
 describe("<SignupScreen />", () => {
   it("shows_field_level_validation_errors_from_the_server", async () => {
     http.on("POST", "/auth/signup", () => {
       throw { status: 422, ...errorBody("validation", "Bad input", [{ field: "email", message: "Email is invalid" }]).error };
     });
-    renderWithProviders(<SignupScreen {...({} as object)} />);
+    renderWithProviders(<SignupScreen {...(signupProps as React.ComponentProps<typeof SignupScreen>)} />);
     fireEvent.press(screen.getByText("Sign up"));
     expect(await screen.findByText("Email is invalid")).toBeTruthy();
   });
 
   it("shows_a_general_error_when_there_are_no_field_errors", async () => {
     http.fail("POST", "/auth/signup", 409, "Username taken");
-    renderWithProviders(<SignupScreen {...({} as object)} />);
+    renderWithProviders(<SignupScreen {...(signupProps as React.ComponentProps<typeof SignupScreen>)} />);
     fireEvent.press(screen.getByText("Sign up"));
     expect(await screen.findByText("Username taken")).toBeTruthy();
   });
 
   it("successful_signup_authenticates", async () => {
     http.on("POST", "/auth/signup", tokenPairWire);
-    renderWithProviders(<SignupScreen {...({} as object)} />);
+    renderWithProviders(<SignupScreen {...(signupProps as React.ComponentProps<typeof SignupScreen>)} />);
     fireEvent.press(screen.getByText("Sign up"));
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
   });
