@@ -8,10 +8,12 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::core::auth::provider::{AuthProviderRegistry, GoogleAuthProvider};
-use crate::core::config::Config;
+use crate::core::config::{Config, StorageBackend, StorageConfig};
 use crate::core::db;
 use crate::core::error::AppError;
-use crate::core::storage::{local::LocalStorage, r2::R2Storage, StorageService};
+use crate::core::storage::{
+    hybrid::HybridStorage, local::LocalStorage, r2::R2Storage, StorageService,
+};
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -29,20 +31,7 @@ impl AppState {
     pub async fn bootstrap(config: Config) -> Result<Self, AppError> {
         let db = db::connect(&config).await?;
 
-        let storage: Arc<dyn StorageService> = if config.storage.use_r2() {
-            tracing::info!(bucket = %config.storage.r2_bucket, "storage: Cloudflare R2");
-            Arc::new(R2Storage::new(&config.storage).await)
-        } else {
-            tracing::warn!(
-                dir = %config.storage.local_dir,
-                "storage: local disk (R2 not configured) — set R2_* env vars for production"
-            );
-            Arc::new(LocalStorage::new(
-                &config.storage.local_dir,
-                &config.public_url,
-                config.storage.presign_ttl_secs,
-            ))
-        };
+        let storage = build_storage(&config.storage, &config.public_url).await;
 
         let mut auth_providers = AuthProviderRegistry::new();
         auth_providers.register(Arc::new(GoogleAuthProvider::new(
@@ -85,5 +74,92 @@ impl AppState {
 
     pub fn auth_providers(&self) -> &AuthProviderRegistry {
         &self.0.auth_providers
+    }
+}
+
+/// Construct the storage backend selected by [`StorageConfig::backend`].
+/// `public_url` is this server's base URL, used for local `/media` URLs.
+pub async fn build_storage(cfg: &StorageConfig, public_url: &str) -> Arc<dyn StorageService> {
+    let local = || LocalStorage::new(&cfg.local_dir, public_url, cfg.presign_ttl_secs);
+    match cfg.backend() {
+        StorageBackend::R2 => {
+            tracing::info!(bucket = %cfg.r2_bucket, "storage: Cloudflare R2");
+            Arc::new(R2Storage::new(cfg).await)
+        }
+        StorageBackend::Hybrid => {
+            tracing::warn!(
+                dir = %cfg.local_dir,
+                bucket = %cfg.r2_bucket,
+                "storage: local disk first, R2 fallback (STORAGE_LOCAL_FIRST=true) — dev only; uploads stay local"
+            );
+            Arc::new(HybridStorage::new(
+                local(),
+                Arc::new(R2Storage::new(cfg).await),
+            ))
+        }
+        StorageBackend::Local => {
+            if cfg.local_first {
+                tracing::warn!("STORAGE_LOCAL_FIRST=true ignored: R2 is not configured");
+            }
+            tracing::warn!(
+                dir = %cfg.local_dir,
+                "storage: local disk (R2 not configured) — set R2_* env vars for production"
+            );
+            Arc::new(local())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::config::StorageConfig;
+
+    /// Fake, never-used credentials: building the R2 client does no I/O.
+    fn cfg(local_first: bool, with_r2: bool, dir: &str) -> StorageConfig {
+        let r2 = |v: &str| {
+            if with_r2 {
+                v.to_string()
+            } else {
+                String::new()
+            }
+        };
+        StorageConfig {
+            r2_account_id: r2("acct"),
+            r2_access_key_id: r2("fake-id"),
+            r2_secret_access_key: r2("fake-secret"),
+            r2_bucket: "bucket".into(),
+            public_base_url: "https://r2.example.test".into(),
+            presign_ttl_secs: 900,
+            local_dir: dir.into(),
+            local_first,
+        }
+    }
+
+    #[tokio::test]
+    async fn build_storage_r2_only_by_default() {
+        let s = build_storage(&cfg(false, true, "./unused"), "http://api.test").await;
+        assert!(!s.serves_media());
+        assert_eq!(s.get_url("a.jpg"), "https://r2.example.test/a.jpg");
+    }
+
+    #[tokio::test]
+    async fn build_storage_plain_local_without_r2_even_if_flag_on() {
+        let s = build_storage(&cfg(true, false, "./unused"), "http://api.test").await;
+        assert!(s.serves_media());
+        assert_eq!(s.get_url("a.jpg"), "http://api.test/media/a.jpg");
+    }
+
+    #[tokio::test]
+    async fn build_storage_hybrid_when_flag_on_with_r2() {
+        let dir = std::env::temp_dir().join(format!("circleup-state-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("here.jpg"), b"x").unwrap();
+        let s = build_storage(&cfg(true, true, dir.to_str().unwrap()), "http://api.test").await;
+        let (local, remote) = (s.get_url("here.jpg"), s.get_url("gone.jpg"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(s.serves_media());
+        assert_eq!(local, "http://api.test/media/here.jpg");
+        assert_eq!(remote, "https://r2.example.test/gone.jpg");
     }
 }

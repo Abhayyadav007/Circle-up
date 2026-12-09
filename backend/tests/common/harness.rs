@@ -112,6 +112,26 @@ impl E2e {
 
     /// Like [`E2e::new`], with a hook to adjust the config (e.g. limits).
     pub async fn with_config(media: MockMedia, adjust: impl FnOnce(&mut Config)) -> Self {
+        Self::build(media, adjust, |root| {
+            Arc::new(LocalStorage::new(root.to_str().unwrap(), PUBLIC_URL, 900))
+        })
+        .await
+    }
+
+    /// Like [`E2e::new`], with a custom storage backend built over the
+    /// harness's scratch media directory (see [`E2e::media_root`]).
+    pub async fn with_storage(
+        media: MockMedia,
+        make_storage: impl FnOnce(&Path) -> Arc<dyn StorageService>,
+    ) -> Self {
+        Self::build(media, |_| {}, make_storage).await
+    }
+
+    async fn build(
+        media: MockMedia,
+        adjust: impl FnOnce(&mut Config),
+        make_storage: impl FnOnce(&Path) -> Arc<dyn StorageService>,
+    ) -> Self {
         let mut config = base_config();
         config.worker_poll_secs = 1;
         config.ffmpeg_path = media.ffmpeg().to_string_lossy().into_owned();
@@ -122,11 +142,7 @@ impl E2e {
 
         let (pool, schema) = private_schema(&config.database_url).await;
         let media_root = Scratch::new("media");
-        let storage: Arc<dyn StorageService> = Arc::new(LocalStorage::new(
-            media_root.path().to_str().unwrap(),
-            PUBLIC_URL,
-            900,
-        ));
+        let storage = make_storage(media_root.path());
         let state = AppState::from_parts(config.clone(), pool.clone(), storage.clone());
         E2e {
             pool,
@@ -138,6 +154,11 @@ impl E2e {
             media_root,
             background: Vec::new(),
         }
+    }
+
+    /// The scratch directory local storage writes to.
+    pub fn media_root(&self) -> &Path {
+        self.media_root.path()
     }
 
     pub async fn finish(mut self) {
@@ -201,9 +222,8 @@ impl E2e {
         let json = if res.body.is_empty() {
             Value::Null
         } else {
-            serde_json::from_slice(&res.body).unwrap_or_else(|_| {
-                Value::String(String::from_utf8_lossy(&res.body).into_owned())
-            })
+            serde_json::from_slice(&res.body)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&res.body).into_owned()))
         };
         (res.status, json)
     }

@@ -73,9 +73,24 @@ pub struct StorageConfig {
     pub public_base_url: String,
     /// Presigned upload URL lifetime in seconds.
     pub presign_ttl_secs: u64,
-    /// Directory the local dev storage backend writes to (used only when R2 is
-    /// not configured).
+    /// Directory the local dev storage backend writes to (used when R2 is not
+    /// configured, and as the first tier of the hybrid backend).
     pub local_dir: String,
+    /// `STORAGE_LOCAL_FIRST` (default `false`): with R2 configured, serve files
+    /// found under `local_dir` locally and fall back to R2 for the rest; new
+    /// uploads stay on disk. Dev only. Ignored when R2 is not configured.
+    pub local_first: bool,
+}
+
+/// Which [`crate::core::storage::StorageService`] implementation to build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StorageBackend {
+    /// Cloudflare R2 only (production).
+    R2,
+    /// Local disk only, served at `/media` (R2 not configured).
+    Local,
+    /// Local disk first, R2 fallback (`STORAGE_LOCAL_FIRST=true` + R2).
+    Hybrid,
 }
 
 /// Upload limits for the `videos` slice (and the transcoder, which re-checks
@@ -111,6 +126,32 @@ impl StorageConfig {
     pub fn use_r2(&self) -> bool {
         !self.r2_access_key_id.is_empty() && !self.r2_secret_access_key.is_empty()
     }
+
+    /// The backend this config selects. `local_first` only matters when R2 is
+    /// configured; without R2 it is plain local storage either way.
+    pub fn backend(&self) -> StorageBackend {
+        match (self.use_r2(), self.local_first) {
+            (true, true) => StorageBackend::Hybrid,
+            (true, false) => StorageBackend::R2,
+            (false, _) => StorageBackend::Local,
+        }
+    }
+
+    /// Read the storage settings through `get` (the environment in
+    /// [`Config::from_env`]; a map in tests). `get` returns `None` for unset or
+    /// empty variables.
+    pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, AppError> {
+        Ok(Self {
+            r2_account_id: get("R2_ACCOUNT_ID").unwrap_or_default(),
+            r2_access_key_id: get("R2_ACCESS_KEY_ID").unwrap_or_default(),
+            r2_secret_access_key: get("R2_SECRET_ACCESS_KEY").unwrap_or_default(),
+            r2_bucket: get("R2_BUCKET").unwrap_or_else(|| "circleup-dev".into()),
+            public_base_url: get("R2_PUBLIC_BASE_URL").unwrap_or_default(),
+            presign_ttl_secs: parse_value("R2_PRESIGN_TTL_SECS", get("R2_PRESIGN_TTL_SECS"), 900)?,
+            local_dir: get("LOCAL_STORAGE_DIR").unwrap_or_else(|| "./uploads".into()),
+            local_first: parse_value("STORAGE_LOCAL_FIRST", get("STORAGE_LOCAL_FIRST"), false)?,
+        })
+    }
 }
 
 impl Config {
@@ -141,15 +182,7 @@ impl Config {
                 client_secret: opt("GOOGLE_CLIENT_SECRET").unwrap_or_default(),
             },
 
-            storage: StorageConfig {
-                r2_account_id: opt("R2_ACCOUNT_ID").unwrap_or_default(),
-                r2_access_key_id: opt("R2_ACCESS_KEY_ID").unwrap_or_default(),
-                r2_secret_access_key: opt("R2_SECRET_ACCESS_KEY").unwrap_or_default(),
-                r2_bucket: opt("R2_BUCKET").unwrap_or_else(|| "circleup-dev".into()),
-                public_base_url: opt("R2_PUBLIC_BASE_URL").unwrap_or_default(),
-                presign_ttl_secs: parse_or("R2_PRESIGN_TTL_SECS", 900)?,
-                local_dir: opt("LOCAL_STORAGE_DIR").unwrap_or_else(|| "./uploads".into()),
-            },
+            storage: StorageConfig::from_lookup(opt)?,
 
             video: {
                 let d = VideoLimits::default();
@@ -179,17 +212,94 @@ where
     T: std::str::FromStr,
     T::Err: std::fmt::Display,
 {
-    match env::var(key) {
-        Ok(v) if !v.is_empty() => v
+    parse_value(key, opt(key), default)
+}
+
+/// Parse an optional raw value, naming `key` in the error.
+fn parse_value<T>(key: &str, raw: Option<String>, default: T) -> Result<T, AppError>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    match raw {
+        Some(v) => v
             .parse::<T>()
             .map_err(|e| AppError::Config(format!("invalid {key}: {e}"))),
-        _ => Ok(default),
+        None => Ok(default),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lookup(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+        move |key| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.to_string())
+                .filter(|v| !v.is_empty())
+        }
+    }
+
+    const R2: &[(&str, &str)] = &[
+        ("R2_ACCOUNT_ID", "acct"),
+        ("R2_ACCESS_KEY_ID", "fake-id"),
+        ("R2_SECRET_ACCESS_KEY", "fake-secret"),
+    ];
+
+    #[test]
+    fn storage_local_first_defaults_off() {
+        let cfg = StorageConfig::from_lookup(lookup(R2)).unwrap();
+        assert!(!cfg.local_first);
+        assert_eq!(cfg.backend(), StorageBackend::R2);
+    }
+
+    #[test]
+    fn storage_without_r2_is_plain_local() {
+        let cfg = StorageConfig::from_lookup(lookup(&[])).unwrap();
+        assert_eq!(cfg.backend(), StorageBackend::Local);
+        assert_eq!(cfg.local_dir, "./uploads");
+    }
+
+    #[test]
+    fn storage_local_first_with_r2_is_hybrid() {
+        const ENV: &[(&str, &str)] = &[
+            ("R2_ACCOUNT_ID", "acct"),
+            ("R2_ACCESS_KEY_ID", "fake-id"),
+            ("R2_SECRET_ACCESS_KEY", "fake-secret"),
+            ("STORAGE_LOCAL_FIRST", "true"),
+        ];
+        let cfg = StorageConfig::from_lookup(lookup(ENV)).unwrap();
+        assert!(cfg.local_first);
+        assert_eq!(cfg.backend(), StorageBackend::Hybrid);
+    }
+
+    #[test]
+    fn storage_local_first_without_r2_falls_back_to_plain_local() {
+        let cfg = StorageConfig::from_lookup(lookup(&[("STORAGE_LOCAL_FIRST", "true")])).unwrap();
+        assert!(cfg.local_first);
+        assert_eq!(cfg.backend(), StorageBackend::Local);
+    }
+
+    #[test]
+    fn storage_local_first_explicit_false_keeps_r2() {
+        const ENV: &[(&str, &str)] = &[
+            ("R2_ACCESS_KEY_ID", "fake-id"),
+            ("R2_SECRET_ACCESS_KEY", "fake-secret"),
+            ("STORAGE_LOCAL_FIRST", "false"),
+        ];
+        let cfg = StorageConfig::from_lookup(lookup(ENV)).unwrap();
+        assert_eq!(cfg.backend(), StorageBackend::R2);
+    }
+
+    #[test]
+    fn storage_local_first_rejects_garbage() {
+        let err = StorageConfig::from_lookup(lookup(&[("STORAGE_LOCAL_FIRST", "yes please")]))
+            .unwrap_err();
+        assert!(err.to_string().contains("STORAGE_LOCAL_FIRST"), "{err}");
+    }
 
     #[test]
     fn video_limits_default_to_spec_values() {

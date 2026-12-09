@@ -12,7 +12,15 @@
 //! app falls back to [`local::LocalStorage`]: files are written to disk and
 //! served by this server at `/media/{key}`. The client flow is identical — the
 //! presigned URL just points back at us instead of R2.
+//!
+//! In dev, `STORAGE_LOCAL_FIRST=true` together with R2 credentials selects
+//! [`hybrid::HybridStorage`]: local disk first, R2 as fallback, so locally
+//! seeded media and older R2-only objects both resolve. Uploads stay local and
+//! deletes hit both tiers. The flag defaults to `false`, leaving production on
+//! plain R2. Backend selection lives in
+//! [`crate::core::config::StorageConfig::backend`].
 
+pub mod hybrid;
 pub mod local;
 pub mod r2;
 
