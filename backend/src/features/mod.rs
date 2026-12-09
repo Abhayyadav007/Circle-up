@@ -20,4 +20,6 @@ pub mod likes;
 pub mod posts;
 pub mod profiles;
 pub mod search;
+pub mod studio;
+pub mod views;
 pub mod videos;
