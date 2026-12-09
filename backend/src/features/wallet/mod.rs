@@ -16,3 +16,4 @@ pub mod services;
 pub mod dto;
 pub mod repository;
 pub mod handlers;
+pub mod seed;

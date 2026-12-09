@@ -12,6 +12,7 @@
 //! | `feed`     | cursor-paginated home feed                        | `.../features/feed`    |
 //! | `search`   | user search (explore reuses `feed`)               | `.../features/search`  |
 //! | `pods`     | communities, channels, chat, moderation, `/pods/ws` | `.../features/pods`  |
+//! | `wallet`   | ledger, top-ups, wallet links, superlikes, earnings (TEST MODE) | `.../features/wallet` |
 
 pub mod auth;
 pub mod comments;
