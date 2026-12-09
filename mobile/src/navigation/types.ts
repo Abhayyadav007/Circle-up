@@ -40,6 +40,8 @@ export type RootStackParamList = {
   };
   Watch: { videoId: string };
   Reels: { startId?: string };
+  // Stores
+  Store: { storeId: string };
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<
