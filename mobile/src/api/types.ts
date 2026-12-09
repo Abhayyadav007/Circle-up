@@ -1,3 +1,5 @@
+import type { Sponsored } from "@/features/ads/api/types";
+
 /**
  * Shared wire types. These mirror the backend `dto.rs` structs 1:1 — when a
  * backend DTO changes, change it here in the same PR.
@@ -32,6 +34,8 @@ export type PostView = {
   like_count: number;
   comment_count: number;
   liked_by_me: boolean;
+  /** Present only on items served as ads. */
+  sponsored?: Sponsored | null;
 };
 
 export type CommentView = {
@@ -110,6 +114,8 @@ export type VideoDto = {
   comment_count: number;
   view_count: number;
   viewer_has_liked: boolean;
+  /** Present only on items served as ads. */
+  sponsored?: Sponsored | null;
 };
 
 /** `POST /videos/uploads` body. */

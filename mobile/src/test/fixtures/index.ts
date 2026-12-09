@@ -7,3 +7,4 @@ export * from "./users";
 export * from "./videos";
 export * from "./server";
 export * from "./stores";
+export * from "./ads";
