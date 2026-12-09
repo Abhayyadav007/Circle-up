@@ -39,6 +39,8 @@ export type RootStackParamList = {
     durationMs: number | null;
   };
   Watch: { videoId: string };
+  LiveWatch: { streamId: string };
+  GoLive: undefined;
   Reels: { startId?: string };
 };
 

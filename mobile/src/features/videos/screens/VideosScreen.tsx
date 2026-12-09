@@ -7,6 +7,9 @@ import { Button, Input, Screen, Text } from "@/components/ui";
 import type { RootStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
+import { LiveShelf } from "@/features/live/components/LiveShelf";
+import { useLiveNow } from "@/features/live/hooks/useLive";
+
 import { ReelsShelf } from "../components/ReelsShelf";
 import { VideoCard } from "../components/VideoCard";
 import { useReelsShelf, useVideoGrid } from "../hooks/useVideos";
@@ -18,6 +21,7 @@ export function VideosScreen() {
   const [q, setQ] = useState("");
   const grid = useVideoGrid(q);
   const shelf = useReelsShelf();
+  const live = useLiveNow();
 
   if (grid.isLoading) {
     return (
@@ -55,6 +59,7 @@ export function VideosScreen() {
                 onSubmitEditing={() => setQ(draft.trim())}
               />
             </View>
+            {q === "" ? <LiveShelf streams={live.streams} onOpen={(streamId) => nav.navigate("LiveWatch", { streamId })} /> : null}
             {q === "" ? <ReelsShelf reels={shelf.reels} onOpenReel={(startId) => nav.navigate("Reels", { startId })} /> : null}
           </View>
         }
