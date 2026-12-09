@@ -4,6 +4,7 @@ import { Screen, Text } from "@/components/ui";
 import { CommentComposer } from "@/features/comments/components/CommentComposer";
 import { CommentItem } from "@/features/comments/components/CommentItem";
 import { useComments } from "@/features/comments/hooks/useComments";
+import { ProductChips } from "@/features/stores/components/ProductChips";
 import { PostCard } from "@/features/feed/components/PostCard";
 import type { RootStackScreenProps } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
@@ -40,6 +41,7 @@ export function PostDetailScreen({ route }: RootStackScreenProps<"PostDetail">) 
         ListHeaderComponent={
           <View style={styles.header}>
             <PostCard post={post.data} />
+            <ProductChips target="posts" id={post.data.id} />
             <Text variant="heading">Comments</Text>
           </View>
         }

@@ -1,6 +1,6 @@
-import { useNavigation } from "@react-navigation/native";
+import { NavigationContext } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, ScrollView, StyleSheet } from "react-native";
 
 import { Text } from "@/components/ui";
@@ -17,7 +17,8 @@ import { ProductSheet } from "./ProductSheet";
  * Self-contained: renders nothing while loading, on error, or when untagged.
  */
 export function ProductChips({ target, id, light }: { target: TagTarget; id: string; light?: boolean }) {
-  const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  // Context (not useNavigation) so chips also render outside a navigator, e.g. in isolated tests.
+  const nav = useContext(NavigationContext) as NativeStackNavigationProp<RootStackParamList> | undefined;
   const { tags } = useTags(target, id);
   const [open, setOpen] = useState<Product | null>(null);
 
@@ -54,7 +55,7 @@ export function ProductChips({ target, id, light }: { target: TagTarget; id: str
         onClose={() => setOpen(null)}
         onViewStore={(storeId) => {
           setOpen(null);
-          nav.navigate("Store", { storeId });
+          nav?.navigate("Store", { storeId });
         }}
       />
     </>

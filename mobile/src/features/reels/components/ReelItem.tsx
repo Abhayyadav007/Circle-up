@@ -3,6 +3,7 @@ import { Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
 import { RemoteImage, Text } from "@/components/ui";
+import { ProductChips } from "@/features/stores/components/ProductChips";
 import { VideoPlayer } from "@/features/videos/components/VideoPlayer";
 import { formatCount } from "@/features/videos/format";
 import { useVideoLike } from "@/features/videos/hooks/useVideoLike";
@@ -50,6 +51,12 @@ export function ReelItem({
         />
       ) : reel.thumbnail_url ? (
         <RemoteImage uri={reel.thumbnail_url} style={styles.fill} />
+      ) : null}
+
+      {active ? (
+        <View style={styles.chips}>
+          <ProductChips target="videos" id={reel.id} light />
+        </View>
       ) : null}
 
       <View style={styles.caption} pointerEvents="none">
@@ -112,6 +119,7 @@ const styles = StyleSheet.create({
   page: { width: "100%", backgroundColor: "#000" },
   fill: { width: "100%", height: "100%", aspectRatio: undefined },
   caption: { position: "absolute", left: spacing.lg, right: 80, bottom: spacing.xxl, gap: spacing.xs },
+  chips: { position: "absolute", left: spacing.lg, right: 80, bottom: 150 },
   rail: { position: "absolute", right: spacing.md, bottom: spacing.xxl, gap: spacing.lg, alignItems: "center" },
   action: { alignItems: "center", gap: spacing.xs },
 });

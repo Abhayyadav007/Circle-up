@@ -7,6 +7,8 @@ import { useFollow, useProfile } from "@/features/profile/hooks/useProfile";
 import type { RootStackScreenProps } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
+import { ProductChips } from "@/features/stores/components/ProductChips";
+
 import { CommentsSection } from "../components/CommentsSection";
 import { VideoCard } from "../components/VideoCard";
 import { VideoPlayer } from "../components/VideoPlayer";
@@ -70,6 +72,8 @@ function WatchContent({
           <Text variant="caption" color="textSecondary">
             {formatCount(video.view_count)} views
           </Text>
+
+          <ProductChips target="videos" id={video.id} />
 
           <View style={styles.actions}>
             <Pressable

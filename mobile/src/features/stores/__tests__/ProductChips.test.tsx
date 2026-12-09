@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { NavigationContext } from "@react-navigation/native";
 import { Linking } from "react-native";
 
 import { makeProduct, makeTag } from "@/test/fixtures";
@@ -9,7 +10,6 @@ import { ProductChips } from "../components/ProductChips";
 
 jest.mock("@/api/client", () => ({ apiClient: require("@/test/mockHttp").apiClientMock }));
 const mockNavigate = jest.fn();
-jest.mock("@react-navigation/native", () => ({ useNavigation: () => ({ navigate: mockNavigate }) }));
 
 let openURL: jest.SpyInstance;
 beforeEach(() => {
@@ -18,7 +18,12 @@ beforeEach(() => {
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 });
 
-const render = () => renderWithProviders(<ProductChips target="videos" id="v1" />);
+const render = () =>
+  renderWithProviders(
+    <NavigationContext.Provider value={{ navigate: mockNavigate } as never}>
+      <ProductChips target="videos" id="v1" />
+    </NavigationContext.Provider>,
+  );
 
 describe("<ProductChips />", () => {
   it("shows_a_chip_per_tag_with_title_and_price", async () => {
