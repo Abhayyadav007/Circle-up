@@ -17,4 +17,5 @@ pub mod harness;
 pub mod media;
 pub mod pods;
 pub mod pods_catalog;
+pub mod wallet;
 pub mod world;

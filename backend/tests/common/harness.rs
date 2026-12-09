@@ -19,6 +19,7 @@ use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{self, JobOutcome, Worker};
+use circleup_backend::features::wallet::chain::ChainVerifier;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgPool, PgPoolOptions};
@@ -124,10 +125,16 @@ impl E2e {
 
     /// Like [`E2e::new`], with a hook to adjust the config (e.g. limits).
     pub async fn with_config(media: MockMedia, adjust: impl FnOnce(&mut Config)) -> Self {
-        Self::build(media, adjust, |root| {
-            Arc::new(LocalStorage::new(root.to_str().unwrap(), PUBLIC_URL, 900))
-        })
-        .await
+        Self::build(media, adjust, local_storage, None).await
+    }
+
+    /// Like [`E2e::with_config`], with an injected chain verifier (wallet tests).
+    pub async fn with_chain_verifier(
+        media: MockMedia,
+        adjust: impl FnOnce(&mut Config),
+        chain: Arc<dyn ChainVerifier>,
+    ) -> Self {
+        Self::build(media, adjust, local_storage, Some(chain)).await
     }
 
     /// Like [`E2e::new`], with a custom storage backend built over the
@@ -136,13 +143,14 @@ impl E2e {
         media: MockMedia,
         make_storage: impl FnOnce(&Path) -> Arc<dyn StorageService>,
     ) -> Self {
-        Self::build(media, |_| {}, make_storage).await
+        Self::build(media, |_| {}, make_storage, None).await
     }
 
     async fn build(
         media: MockMedia,
         adjust: impl FnOnce(&mut Config),
         make_storage: impl FnOnce(&Path) -> Arc<dyn StorageService>,
+        chain: Option<Arc<dyn ChainVerifier>>,
     ) -> Self {
         let mut config = base_config();
         config.worker_poll_secs = 1;
@@ -155,7 +163,12 @@ impl E2e {
         let (pool, schema) = private_schema(&config.database_url).await;
         let media_root = Scratch::new("media");
         let storage = make_storage(media_root.path());
-        let state = AppState::from_parts(config.clone(), pool.clone(), storage.clone());
+        let state = match chain {
+            Some(chain) => {
+                AppState::from_parts_with_chain(config.clone(), pool.clone(), storage.clone(), chain)
+            }
+            None => AppState::from_parts(config.clone(), pool.clone(), storage.clone()),
+        };
         E2e {
             pool,
             schema,
@@ -202,7 +215,24 @@ impl E2e {
         content_type: Option<&str>,
         body: Vec<u8>,
     ) -> Raw {
+        self.raw_with(method, uri, token, content_type, &[], body)
+            .await
+    }
+
+    /// [`E2e::raw`] with extra request headers.
+    pub async fn raw_with(
+        &self,
+        method: Method,
+        uri: &str,
+        token: Option<&str>,
+        content_type: Option<&str>,
+        headers: &[(&str, &str)],
+        body: Vec<u8>,
+    ) -> Raw {
         let mut req = Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
         if let Some(t) = token {
             req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
         }
@@ -559,6 +589,10 @@ impl E2e {
         out.sort();
         out
     }
+}
+
+fn local_storage(root: &Path) -> Arc<dyn StorageService> {
+    Arc::new(LocalStorage::new(root.to_str().unwrap(), PUBLIC_URL, 900))
 }
 
 /// `ffprobe` next to the given `ffmpeg`, if it exists.

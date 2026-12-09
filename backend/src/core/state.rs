@@ -18,6 +18,8 @@ use crate::core::realtime::{InProcessHub, RealtimeHub};
 use crate::core::storage::{
     hybrid::HybridStorage, local::LocalStorage, r2::R2Storage, StorageService,
 };
+use crate::features::wallet::chain::ChainVerifier;
+use crate::features::wallet::services::{build_chain_verifier, WalletServices};
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -30,6 +32,7 @@ struct Inner {
     realtime: Arc<dyn RealtimeHub>,
     /// Pod message sends per (user, channel).
     pod_message_limiter: RateLimiter<(Uuid, Uuid)>,
+    wallet: WalletServices,
 }
 
 impl AppState {
@@ -44,17 +47,29 @@ impl AppState {
         auth_providers.register(Arc::new(GoogleAuthProvider::new(
             config.google_oauth.client_id.clone(),
         )));
-
-        Ok(Self::assemble(config, db, storage, auth_providers))
+        let chain = build_chain_verifier(&config.wallet);
+        Ok(Self::assemble(config, db, storage, auth_providers, chain))
     }
 
-    /// Build state from parts — used by integration tests.
+    /// Build state from parts — used by integration tests. The chain verifier
+    /// comes from config (the mock unless `WALLET_CHAIN_VERIFIER=testnet`).
     pub fn from_parts(config: Config, db: PgPool, storage: Arc<dyn StorageService>) -> Self {
+        let chain = build_chain_verifier(&config.wallet);
+        Self::from_parts_with_chain(config, db, storage, chain)
+    }
+
+    /// Like [`AppState::from_parts`], with an explicit chain verifier.
+    pub fn from_parts_with_chain(
+        config: Config,
+        db: PgPool,
+        storage: Arc<dyn StorageService>,
+        chain: Arc<dyn ChainVerifier>,
+    ) -> Self {
         let mut auth_providers = AuthProviderRegistry::new();
         auth_providers.register(Arc::new(GoogleAuthProvider::new(
             config.google_oauth.client_id.clone(),
         )));
-        Self::assemble(config, db, storage, auth_providers)
+        Self::assemble(config, db, storage, auth_providers, chain)
     }
 
     fn assemble(
@@ -62,11 +77,13 @@ impl AppState {
         db: PgPool,
         storage: Arc<dyn StorageService>,
         auth_providers: AuthProviderRegistry,
+        chain: Arc<dyn ChainVerifier>,
     ) -> Self {
         let pod_message_limiter = RateLimiter::new(
             config.pods.msg_rate_count,
             Duration::from_secs(config.pods.msg_rate_window_secs),
         );
+        let wallet = WalletServices::new(&config.wallet, chain);
         Self(Arc::new(Inner {
             config,
             db,
@@ -74,6 +91,7 @@ impl AppState {
             auth_providers,
             realtime: Arc::new(InProcessHub::default()),
             pod_message_limiter,
+            wallet,
         }))
     }
 
@@ -100,6 +118,10 @@ impl AppState {
 
     pub fn pod_message_limiter(&self) -> &RateLimiter<(Uuid, Uuid)> {
         &self.0.pod_message_limiter
+    }
+
+    pub fn wallet(&self) -> &WalletServices {
+        &self.0.wallet
     }
 }
 
