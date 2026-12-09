@@ -37,6 +37,12 @@ impl LocalStorage {
         }
         Ok(self.root.join(key))
     }
+
+    /// Whether `key` is a regular file under the root. Invalid keys (e.g. ones
+    /// trying to escape the root) are never contained.
+    pub fn contains(&self, key: &str) -> bool {
+        self.path_for(key).is_ok_and(|p| p.is_file())
+    }
 }
 
 #[async_trait]
