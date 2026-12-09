@@ -11,6 +11,7 @@ type Props = { item: ContentItem; onDelete?: (item: ContentItem) => void };
 export function ContentRow({ item, onDelete }: Props) {
   const meta = [
     item.kind,
+    item.was_live ? "past stream" : null,
     item.visibility,
     item.status && item.status !== "ready" ? item.status : null,
     formatDuration(item.duration_ms) || null,

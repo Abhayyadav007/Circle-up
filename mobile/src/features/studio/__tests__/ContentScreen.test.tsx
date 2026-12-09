@@ -16,6 +16,15 @@ const page = (items: unknown[], next: string | null = null) => ({
 
 beforeEach(() => jest.clearAllMocks());
 
+describe("<ContentScreen /> past live streams", () => {
+  it("labels_recordings_of_past_live_streams", async () => {
+    get.mockResolvedValue(page([contentItem({ id: "v77", title: "Late night coding", was_live: true }), contentItem()]));
+    renderScreen(<ContentScreen />);
+    await screen.findByText("Late night coding");
+    expect(screen.getAllByText(/past stream/)).toHaveLength(1);
+  });
+});
+
 describe("<ContentScreen />", () => {
   it("content_filters_by_kind", async () => {
     get.mockResolvedValue(page([contentItem(), contentItem({ id: "r1", kind: "reel", title: "A reel" })]));
