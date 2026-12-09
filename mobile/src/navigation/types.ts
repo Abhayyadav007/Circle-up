@@ -38,6 +38,12 @@ export type RootStackParamList = {
     sizeBytes: number | null;
     durationMs: number | null;
   };
+  // Wallet (TEST MODE)
+  Wallet: undefined;
+  TopUp: { method?: "upi" | "evm" | "solana" } | undefined;
+  LinkedWallets: undefined;
+  Transactions: undefined;
+  StudioEarnings: undefined;
   Watch: { videoId: string };
   Reels: { startId?: string };
 };
