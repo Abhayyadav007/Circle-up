@@ -2,8 +2,10 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
-import { Screen, Text } from "@/components/ui";
+import { isVideoItem } from "@/api/types";
+import { Button, Screen, Text } from "@/components/ui";
 import { PostCard } from "@/features/feed/components/PostCard";
+import { VideoCard } from "@/features/videos/components/VideoCard";
 import { useFeed } from "@/features/feed/hooks/useFeed";
 import type { RootStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
@@ -20,20 +22,39 @@ export function FeedScreen() {
     );
   }
 
+  if (feed.isError) {
+    return (
+      <Screen style={styles.center}>
+        <Text color="textSecondary">Couldn't load your feed.</Text>
+        <Button label="Retry" variant="secondary" fullWidth={false} onPress={() => feed.refetch()} />
+      </Screen>
+    );
+  }
+
   return (
     <Screen padded={false}>
       <FlatList
-        data={feed.posts}
-        keyExtractor={(p) => p.id}
+        data={feed.items}
+        keyExtractor={(item) => `${isVideoItem(item) ? item.kind : "post"}:${item.id}`}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={{ height: spacing.lg }} />}
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            onPressComments={() => nav.navigate("PostDetail", { postId: item.id })}
-            onPressAuthor={() => nav.navigate("UserProfile", { username: item.author.username })}
-          />
-        )}
+        renderItem={({ item }) =>
+          isVideoItem(item) ? (
+            <VideoCard
+              video={item}
+              onPress={(v) =>
+                v.kind === "reel" ? nav.navigate("Reels", { startId: v.id }) : nav.navigate("Watch", { videoId: v.id })
+              }
+              onPressAuthor={(username) => nav.navigate("UserProfile", { username })}
+            />
+          ) : (
+            <PostCard
+              post={item}
+              onPressComments={() => nav.navigate("PostDetail", { postId: item.id })}
+              onPressAuthor={() => nav.navigate("UserProfile", { username: item.author.username })}
+            />
+          )
+        }
         refreshControl={
           <RefreshControl refreshing={feed.isRefetching} onRefresh={feed.refetch} tintColor={colors.primary} />
         }
@@ -54,5 +75,6 @@ export function FeedScreen() {
 
 const styles = StyleSheet.create({
   list: { padding: spacing.lg },
+  center: { alignItems: "center", justifyContent: "center", gap: spacing.sm },
   empty: { textAlign: "center", marginTop: spacing.xxl },
 });

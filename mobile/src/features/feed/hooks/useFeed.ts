@@ -12,7 +12,7 @@ export function useFeed(scope: "home" | "explore" = "home") {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
 
-  const posts = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
-  return { ...query, posts };
+  return { ...query, items };
 }
