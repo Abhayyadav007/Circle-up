@@ -45,6 +45,24 @@ describe("tokenizeMentions", () => {
       { type: "text", text: " 👋" },
     ]);
   });
+  it("matches_the_server_rules_3_to_30_ascii_word_characters", () => {
+    expect(tokenizeMentions("@ab is too short")).toEqual([{ type: "text", text: "@ab is too short" }]);
+    expect(tokenizeMentions(`@${"a".repeat(31)}`)).toEqual([{ type: "text", text: `@${"a".repeat(31)}` }]);
+    expect(tokenizeMentions(`@${"a".repeat(30)}`)).toHaveLength(1);
+    expect(tokenizeMentions("@clé")).toEqual([{ type: "text", text: "@clé" }]);
+  });
+  it("matches_the_server_on_punctuation_and_double_at", () => {
+    expect(tokenizeMentions("(@cleo)")).toEqual([
+      { type: "text", text: "(" },
+      { type: "mention", text: "@cleo", username: "cleo" },
+      { type: "text", text: ")" },
+    ]);
+    expect(tokenizeMentions("@@cleo")).toEqual([
+      { type: "text", text: "@" },
+      { type: "mention", text: "@cleo", username: "cleo" },
+    ]);
+    expect(tokenizeMentions("🎉@dev🎉")[1]).toEqual({ type: "mention", text: "@dev", username: "dev" });
+  });
   it("does_not_treat_a_bare_at_as_a_mention", () => {
     expect(tokenizeMentions("@ and @@")).toEqual([{ type: "text", text: "@ and @@" }]);
   });

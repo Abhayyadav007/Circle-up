@@ -2,8 +2,9 @@ export type MentionToken =
   | { type: "text"; text: string }
   | { type: "mention"; text: string; username: string };
 
-// An @ not preceded by a word character, followed by 1+ username chars.
-const MENTION = /(^|[^\w@])@(\w+)/gu;
+// Same rule as the server: "@" at the start or after a non-word char, then 3-30 ASCII word
+// characters not followed by more of them (so emails and 31-char runs are not mentions).
+const MENTION = /(^|[^A-Za-z0-9_])@([A-Za-z0-9_]{3,30})(?![A-Za-z0-9_])/g;
 
 /** Split message text into plain and @mention tokens (for highlighting). */
 export function tokenizeMentions(text: string): MentionToken[] {
