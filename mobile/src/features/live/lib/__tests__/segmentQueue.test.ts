@@ -2,7 +2,7 @@ import { backoffMs, createSegmentQueue, type Segment, type Transport } from "../
 
 const seg = (seq: number): Segment => ({ seq, uri: `file:///c${seq}.mp4` });
 
-function harness(responses: Array<number | "net"> = [], opts: { online?: boolean } = {}) {
+function harness(responses: (number | "net")[] = [], opts: { online?: boolean } = {}) {
   const sent: number[] = [];
   const delays: number[] = [];
   let i = 0;

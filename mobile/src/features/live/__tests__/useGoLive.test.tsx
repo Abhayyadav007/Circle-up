@@ -2,12 +2,12 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { makeEndedStream, makeLiveStream } from "@/test/fixtures";
 
-import type { Transport } from "../lib/segmentQueue";
 import { useGoLive } from "../hooks/useGoLive";
+import type { Transport } from "../lib/segmentQueue";
 
 /** A camera whose chunks the test completes by hand; stop() finishes the current chunk. */
 function fakeCamera() {
-  const pending: Array<(r: { uri: string } | undefined) => void> = [];
+  const pending: ((r: { uri: string } | undefined) => void)[] = [];
   let n = 0;
   return {
     record: jest.fn(() => new Promise<{ uri: string } | undefined>((res) => pending.push(res))),

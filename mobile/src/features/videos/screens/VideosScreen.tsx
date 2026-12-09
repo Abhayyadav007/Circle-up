@@ -4,11 +4,10 @@ import { useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
 import { Button, Input, Screen, Text } from "@/components/ui";
-import type { RootStackParamList } from "@/navigation/types";
-import { colors, spacing } from "@/theme";
-
 import { LiveShelf } from "@/features/live/components/LiveShelf";
 import { useLiveNow } from "@/features/live/hooks/useLive";
+import type { RootStackParamList } from "@/navigation/types";
+import { colors, spacing } from "@/theme";
 
 import { ReelsShelf } from "../components/ReelsShelf";
 import { VideoCard } from "../components/VideoCard";

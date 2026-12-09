@@ -1,7 +1,7 @@
 import { runRecorderLoop } from "../recorderLoop";
 
-function setup(results: Array<{ uri: string } | undefined | Error>, stopAfter = results.length) {
-  const chunks: Array<[number, string]> = [];
+function setup(results: ({ uri: string } | undefined | Error)[], stopAfter = results.length) {
+  const chunks: [number, string][] = [];
   const errors: string[] = [];
   let calls = 0;
   let stop = false;

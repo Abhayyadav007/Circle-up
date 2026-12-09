@@ -1,5 +1,5 @@
-import { http } from "@/test/mockHttp";
 import { makeChatMessage, makeEndedStream, makeLiveStream, livePage } from "@/test/fixtures";
+import { http } from "@/test/mockHttp";
 
 import { liveApi } from "../api/liveApi";
 

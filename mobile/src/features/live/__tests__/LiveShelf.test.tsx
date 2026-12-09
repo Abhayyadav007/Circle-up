@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import { makeLiveStream, makeVideo, page } from "@/test/fixtures";
-import { http } from "@/test/mockHttp";
 import { VideosScreen } from "@/features/videos/screens/VideosScreen";
+import { installMockBackend, makeLiveStream, makeVideo, page } from "@/test/fixtures";
+import { http } from "@/test/mockHttp";
 
 import { LiveShelf } from "../components/LiveShelf";
 
@@ -74,5 +74,17 @@ describe("Videos tab live shelf (HTTP mocked)", () => {
     fireEvent(screen.getByPlaceholderText("Search videos"), "submitEditing");
     expect(await screen.findByText("Learning Rust")).toBeTruthy();
     expect(screen.queryByText("Live now")).toBeNull();
+  });
+});
+
+describe("default mock backend", () => {
+  it("serves_a_live_stream_so_the_app_can_be_demoed_with_mock_data", async () => {
+    installMockBackend();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VideosScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText("Open live stream Building in public")).toBeTruthy();
   });
 });

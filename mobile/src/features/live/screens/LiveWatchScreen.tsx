@@ -10,8 +10,8 @@ import type { RootStackScreenProps } from "@/navigation/types";
 import { colors, radius, spacing } from "@/theme";
 
 import type { LiveStreamDto } from "../api/types";
-import { CHAT_MAX_LEN, useLiveChat } from "../hooks/useLiveChat";
 import { useLiveStream } from "../hooks/useLive";
+import { CHAT_MAX_LEN, useLiveChat } from "../hooks/useLiveChat";
 import { useViewerHeartbeat } from "../hooks/useViewerHeartbeat";
 
 export function LiveWatchScreen({ route, navigation }: RootStackScreenProps<"LiveWatch">) {

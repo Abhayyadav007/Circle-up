@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Button, Input, Screen, Text } from "@/components/ui";
-import { colors, radius, spacing } from "@/theme";
+import { radius, spacing } from "@/theme";
 
 import { TITLE_MAX, useGoLive, type CameraLike } from "../hooks/useGoLive";
 import type { HealthLevel } from "../lib/health";

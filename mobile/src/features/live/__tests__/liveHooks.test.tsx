@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { makeChatMessage, makeEndedStream, makeLiveStream, livePage } from "@/test/fixtures";
 
 import { liveApi } from "../api/liveApi";
-import { useLiveChat } from "../hooks/useLiveChat";
 import { useLiveNow, useLiveStream } from "../hooks/useLive";
+import { useLiveChat } from "../hooks/useLiveChat";
 import { useViewerHeartbeat } from "../hooks/useViewerHeartbeat";
 
 jest.mock("../api/liveApi", () => ({

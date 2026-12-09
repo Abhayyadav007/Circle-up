@@ -4,6 +4,8 @@ import { ActivityIndicator, View } from "react-native";
 
 import { DetailsScreen } from "@/features/create/screens/DetailsScreen";
 import { RecordScreen } from "@/features/create/screens/RecordScreen";
+import { GoLiveScreen } from "@/features/live/screens/GoLiveScreen";
+import { LiveWatchScreen } from "@/features/live/screens/LiveWatchScreen";
 import { CreatePostScreen } from "@/features/post/screens/CreatePostScreen";
 import { LoginScreen } from "@/features/auth/screens/LoginScreen";
 import { SignupScreen } from "@/features/auth/screens/SignupScreen";
@@ -16,8 +18,6 @@ import { DashboardScreen } from "@/features/studio/screens/DashboardScreen";
 import { PlaceholderScreen } from "@/features/studio/screens/PlaceholderScreen";
 import { SettingsScreen } from "@/features/studio/screens/SettingsScreen";
 import { ReelsScreen } from "@/features/reels/screens/ReelsScreen";
-import { GoLiveScreen } from "@/features/live/screens/GoLiveScreen";
-import { LiveWatchScreen } from "@/features/live/screens/LiveWatchScreen";
 import { WatchScreen } from "@/features/videos/screens/WatchScreen";
 import { ProfileScreen } from "@/features/profile/screens/ProfileScreen";
 import { useAuthStore } from "@/store/authStore";

@@ -22,7 +22,7 @@ jest.mock("expo-camera", () => {
   const React = require("react");
   const { View } = require("react-native");
   return {
-    CameraView: React.forwardRef((props: object, ref: React.Ref<unknown>) => {
+    CameraView: React.forwardRef(function MockCamera(props: object, ref: React.Ref<unknown>) {
       React.useImperativeHandle(ref, () => ({
         recordAsync: (...a: unknown[]) => (global as any).__rec(...a),
         stopRecording: () => (global as any).__stop(),
@@ -34,7 +34,7 @@ jest.mock("expo-camera", () => {
   };
 });
 
-const pending: Array<(r: { uri: string } | undefined) => void> = [];
+const pending: ((r: { uri: string } | undefined) => void)[] = [];
 const recordAsync = jest.fn(() => new Promise<{ uri: string } | undefined>((res) => pending.push(res)));
 (global as any).__rec = (...a: unknown[]) => (recordAsync as any)(...a);
 (global as any).__stop = () => pending.shift()?.({ uri: "file:///partial.mp4" });
