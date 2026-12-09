@@ -3,10 +3,11 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 /** Bottom tabs shown once the user is authenticated. */
 export type MainTabParamList = {
-  Feed: undefined;
-  Search: undefined;
+  Home: undefined;
+  Videos: undefined;
   Create: undefined;
-  Profile: { username?: string } | undefined;
+  Pods: undefined;
+  Account: undefined;
 };
 
 /** The app-wide stack. */
