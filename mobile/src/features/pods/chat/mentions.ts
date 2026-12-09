@@ -10,10 +10,12 @@ export function tokenizeMentions(text: string): MentionToken[] {
   const tokens: MentionToken[] = [];
   let last = 0;
   for (const m of text.matchAll(MENTION)) {
-    const start = (m.index ?? 0) + m[1].length;
+    const lead = m[1] ?? "";
+    const name = m[2] ?? "";
+    const start = (m.index ?? 0) + lead.length;
     if (start > last) tokens.push({ type: "text", text: text.slice(last, start) });
-    tokens.push({ type: "mention", text: `@${m[2]}`, username: m[2] });
-    last = start + 1 + m[2].length;
+    tokens.push({ type: "mention", text: `@${name}`, username: name });
+    last = start + 1 + name.length;
   }
   if (last < text.length) tokens.push({ type: "text", text: text.slice(last) });
   return tokens;

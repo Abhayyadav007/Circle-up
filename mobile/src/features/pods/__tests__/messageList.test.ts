@@ -12,6 +12,12 @@ import {
   sinceCursor,
 } from "../chat/messageList";
 
+const at = <T,>(a: T[], i: number): T => {
+  const v = a.at(i);
+  if (v === undefined) throw new Error(`no element at ${i}`);
+  return v;
+};
+
 const m = (n: number, over = {}) =>
   makeMessage({ id: `m${n}`, body: `msg ${n}`, created_at: `2026-12-10T10:00:0${n}Z`, updated_at: `2026-12-10T10:00:0${n}Z`, ...over });
 
@@ -29,21 +35,21 @@ describe("mergeMessages", () => {
   });
   it("newer_updated_at_wins_but_a_stale_copy_never_overwrites", () => {
     const edited = m(1, { body: "edited", updated_at: "2026-12-10T10:05:00Z", edited_at: "2026-12-10T10:05:00Z" });
-    expect(mergeMessages([m(1)], [edited])[0].body).toBe("edited");
-    expect(mergeMessages([edited], [m(1)])[0].body).toBe("edited");
+    expect(mergeMessages([m(1)], [edited])[0]?.body).toBe("edited");
+    expect(mergeMessages([edited], [m(1)])[0]?.body).toBe("edited");
   });
   it("a_tombstone_beats_an_older_live_copy", () => {
     const dead = m(1, { body: "", deleted_at: "2026-12-10T10:06:00Z", updated_at: "2026-12-10T10:06:00Z" });
     const out = mergeMessages([m(1)], [dead]);
-    expect(out[0].deleted_at).not.toBeNull();
+    expect(at(out, 0).deleted_at).not.toBeNull();
   });
   it("replaces_the_optimistic_copy_with_the_server_message_by_nonce", () => {
     const pending = addOptimistic([], { nonce: "n1", body: "hi", channelId: "c1", author: makePodUser(), now: "2026-12-10T10:00:09Z" });
     const server = m(1, { client_nonce: "n1", body: "hi" });
     const out = mergeMessages(pending, [server]);
     expect(out).toHaveLength(1);
-    expect(out[0].id).toBe("m1");
-    expect(isLocal(out[0])).toBe(false);
+    expect(at(out, 0).id).toBe("m1");
+    expect(isLocal(at(out, 0))).toBe(false);
   });
   it("does_not_mutate_its_inputs", () => {
     const a = [m(2)];
@@ -57,7 +63,7 @@ describe("optimistic sending", () => {
 
   it("appends_a_pending_local_message_carrying_the_nonce_and_reply", () => {
     const out = base();
-    const local = out[out.length - 1];
+    const local = at(out, -1);
     expect(local).toMatchObject({ id: "local:n1", client_nonce: "n1", body: "yo", reply_to_id: "m1", pending: true });
     expect(isLocal(local)).toBe(true);
   });
@@ -77,7 +83,7 @@ describe("optimistic sending", () => {
 describe("applyDeleted", () => {
   it("clears_the_body_and_sets_deleted_at", () => {
     const out = applyDeleted([m(1)], "m1", "2026-12-10T11:00:00Z");
-    expect(out[0]).toMatchObject({ body: "", deleted_at: "2026-12-10T11:00:00Z" });
+    expect(at(out, 0)).toMatchObject({ body: "", deleted_at: "2026-12-10T11:00:00Z" });
   });
   it("ignores_unknown_ids", () => {
     expect(applyDeleted([m(1)], "zzz", "2026-12-10T11:00:00Z")).toEqual([m(1)]);
@@ -88,13 +94,13 @@ describe("applyReactionCounts", () => {
   const withMine = m(1, { reactions: [{ emoji: "👍", count: 2, me: true }] });
   it("updates_counts_and_keeps_my_flag_for_emojis_that_remain", () => {
     const out = applyReactionCounts([withMine], "m1", [{ emoji: "👍", count: 3 }, { emoji: "🔥", count: 1 }]);
-    expect(out[0].reactions).toEqual([
+    expect(at(out, 0).reactions).toEqual([
       { emoji: "👍", count: 3, me: true },
       { emoji: "🔥", count: 1, me: false },
     ]);
   });
   it("drops_emojis_that_reached_zero_or_disappeared", () => {
-    expect(applyReactionCounts([withMine], "m1", [])[0].reactions).toEqual([]);
+    expect(applyReactionCounts([withMine], "m1", [])[0]?.reactions).toEqual([]);
   });
 });
 

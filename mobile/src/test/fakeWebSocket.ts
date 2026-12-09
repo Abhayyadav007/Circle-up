@@ -4,8 +4,10 @@ export class FakeWebSocket {
   static reset() {
     FakeWebSocket.instances = [];
   }
-  static last() {
-    return FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+  static last(): FakeWebSocket {
+    const last = FakeWebSocket.instances.at(-1);
+    if (!last) throw new Error("no socket created yet");
+    return last;
   }
 
   readyState = 0; // CONNECTING
