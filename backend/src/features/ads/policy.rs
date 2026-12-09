@@ -510,7 +510,8 @@ mod tests {
             "trimmed, lowercased, deduped"
         );
 
-        let bad: Vec<Box<dyn Fn(&mut CampaignInput)>> = vec![
+        type Mutate<'a> = Box<dyn Fn(&mut CampaignInput) + 'a>;
+        let bad: Vec<Mutate> = vec![
             Box::new(|c| c.name = "  ".into()),
             Box::new(|c| c.name = "n".repeat(81)),
             Box::new(|c| c.objective = "installs".into()),
