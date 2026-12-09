@@ -33,6 +33,29 @@ sqlx migrate add <name>                     # new migration file
 Env vars: copy `.env.example` → `.env`. `DATABASE_URL` is the only knob needed
 to change databases (local Docker → Neon/Supabase/RDS), no code changes.
 
+## Mock data and end-to-end tests
+
+- `tests/common/` holds the shared mock data: real tiny clips and images
+  generated with ffmpeg (`media.rs`), deterministic personas, titles,
+  comments and view schedules (`catalog.rs`), the end-to-end harness
+  (`harness.rs`: real router, a private Postgres schema per test, local
+  storage, the real transcoding worker) and `MockWorld` (`world.rs`).
+- `tests/e2e_*.rs` drive whole flows: upload -> transcode -> feeds ->
+  engagement -> views -> Studio, privacy, failure paths, and the seeder.
+  They skip with a message when ffmpeg is missing.
+- Seed a **dev** database so the app looks alive (mock users use
+  `@mock.circleup.test` emails and the password `mock-password-123`):
+
+  ```sh
+  cargo run --bin seed -- --database-url postgres://localhost/<dev_db> --yes          # seed
+  cargo run --bin seed -- --database-url postgres://localhost/<dev_db> --yes --reset  # re-seed
+  cargo run --bin seed -- --database-url postgres://localhost/<dev_db> --yes --reset-only
+  ```
+
+  The URL is never read from `DATABASE_URL`/`.env`. Media goes to local
+  storage (`--media-dir`, else `LOCAL_STORAGE_DIR`, else `./uploads`);
+  `--schema <name>` seeds into a separate schema.
+
 ## Notes
 
 - SQL uses runtime-checked `sqlx::query_as` (not the `query!` macros), so the
