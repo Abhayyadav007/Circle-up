@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image, Pressable, Share, StyleSheet, View } from "react-native";
+import { Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
-import { Text } from "@/components/ui";
+import { RemoteImage, Text } from "@/components/ui";
 import { VideoPlayer } from "@/features/videos/components/VideoPlayer";
 import { formatCount } from "@/features/videos/format";
 import { useVideoLike } from "@/features/videos/hooks/useVideoLike";
@@ -49,7 +49,7 @@ export function ReelItem({
           style={styles.fill}
         />
       ) : reel.thumbnail_url ? (
-        <Image source={{ uri: reel.thumbnail_url }} style={styles.fill} resizeMode="cover" />
+        <RemoteImage uri={reel.thumbnail_url} style={styles.fill} />
       ) : null}
 
       <View style={styles.caption} pointerEvents="none">

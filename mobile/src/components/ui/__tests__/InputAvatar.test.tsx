@@ -39,3 +39,11 @@ describe("<Avatar />", () => {
     expect(screen.getByText("?")).toBeTruthy();
   });
 });
+
+describe("<Avatar /> image failures", () => {
+  it("shows_a_retry_state_when_the_image_fails_to_load", () => {
+    render(<Avatar uri="https://cdn.test/a.jpg" name="ada" />);
+    fireEvent(screen.getByTestId("remote-image"), "error");
+    expect(screen.getByLabelText("Retry loading image")).toBeTruthy();
+  });
+});

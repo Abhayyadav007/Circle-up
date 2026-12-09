@@ -1,7 +1,7 @@
-import { FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
-import { Text } from "@/components/ui";
+import { RemoteImage, Text } from "@/components/ui";
 import { colors, radius, spacing } from "@/theme";
 
 import { formatCount } from "../format";
@@ -33,11 +33,7 @@ export function ReelsShelf({
             onPress={() => onOpenReel(item.id)}
             style={styles.tile}
           >
-            {item.thumbnail_url ? (
-              <Image source={{ uri: item.thumbnail_url }} style={styles.thumb} resizeMode="cover" />
-            ) : (
-              <View style={styles.thumb} />
-            )}
+            <RemoteImage compact uri={item.thumbnail_url} style={styles.thumb} />
             <Text variant="caption" color="textInverse" style={styles.views}>
               ▶ {formatCount(item.view_count)}
             </Text>

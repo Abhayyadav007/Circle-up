@@ -1,8 +1,9 @@
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import type { PostView } from "@/api/types";
-import { Avatar, Card, Text } from "@/components/ui";
+import { Avatar, Card, RemoteImage, Text } from "@/components/ui";
 import { useLike } from "@/features/likes/hooks/useLike";
+import { pickImageUrl } from "@/lib/imageUrl";
 import { colors, spacing } from "@/theme";
 
 export function PostCard({
@@ -23,7 +24,7 @@ export function PostCard({
         <Text variant="bodyStrong">{post.author.username}</Text>
       </Pressable>
 
-      <Image source={{ uri: post.image_url }} style={styles.image} resizeMode="cover" />
+      <RemoteImage uri={pickImageUrl(post, "medium")} style={styles.image} />
 
       <View style={styles.actions}>
         <Pressable onPress={like.toggle} accessibilityRole="button">

@@ -1,7 +1,8 @@
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { colors, palette, radius } from "@/theme";
 
+import { RemoteImage } from "./RemoteImage";
 import { Text } from "./Text";
 
 export type AvatarProps = {
@@ -14,7 +15,7 @@ export function Avatar({ uri, name, size = 40 }: AvatarProps) {
   const dimensions = { width: size, height: size, borderRadius: radius.pill };
 
   if (uri) {
-    return <Image source={{ uri }} style={[styles.base, dimensions]} />;
+    return <RemoteImage compact uri={uri} style={[styles.base, dimensions]} />;
   }
 
   const initial = (name?.trim()?.[0] ?? "?").toUpperCase();
