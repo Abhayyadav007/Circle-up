@@ -7,6 +7,11 @@ import { RecordScreen } from "@/features/create/screens/RecordScreen";
 import { CreatePostScreen } from "@/features/post/screens/CreatePostScreen";
 import { LoginScreen } from "@/features/auth/screens/LoginScreen";
 import { SignupScreen } from "@/features/auth/screens/SignupScreen";
+import { EarningsScreen } from "@/features/wallet/screens/EarningsScreen";
+import { LinkedWalletsScreen } from "@/features/wallet/screens/LinkedWalletsScreen";
+import { TopUpScreen } from "@/features/wallet/screens/TopUpScreen";
+import { TransactionsScreen } from "@/features/wallet/screens/TransactionsScreen";
+import { WalletScreen } from "@/features/wallet/screens/WalletScreen";
 import { PostDetailScreen } from "@/features/post/screens/PostDetailScreen";
 import { AnalyticsScreen } from "@/features/studio/screens/AnalyticsScreen";
 import { CommentsScreen } from "@/features/studio/screens/CommentsScreen";
@@ -75,6 +80,11 @@ export function RootNavigator() {
               component={PlaceholderScreen}
               options={({ route }) => ({ title: route.params.title })}
             />
+            <Stack.Screen name="Wallet" component={WalletScreen} options={{ title: "Wallet" }} />
+            <Stack.Screen name="TopUp" component={TopUpScreen} options={{ title: "Top up" }} />
+            <Stack.Screen name="LinkedWallets" component={LinkedWalletsScreen} options={{ title: "Linked wallets" }} />
+            <Stack.Screen name="Transactions" component={TransactionsScreen} options={{ title: "Transactions" }} />
+            <Stack.Screen name="StudioEarnings" component={EarningsScreen} options={{ title: "Earnings" }} />
             <Stack.Screen name="CreatePost" component={CreatePostScreen} options={{ title: "New post" }} />
             <Stack.Screen name="Record" component={RecordScreen} options={{ headerShown: false }} />
             <Stack.Screen name="CreateDetails" component={DetailsScreen} options={{ title: "Details" }} />

@@ -15,6 +15,7 @@ jest.mock("@/api/client", () => ({
 }));
 
 const Stack = createNativeStackNavigator();
+const WalletStub = () => <Text>Wallet screen stub</Text>;
 
 const TAB_LABELS = ["Home", "Videos", "Create", "Pods", "Account"];
 
@@ -28,7 +29,7 @@ function renderTabs() {
         <NavigationContainer>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen name="Tabs" component={TabNavigator} />
-            <Stack.Screen name="Wallet" component={() => <Text>Wallet screen stub</Text>} />
+            <Stack.Screen name="Wallet" component={WalletStub} />
           </Stack.Navigator>
         </NavigationContainer>
       </QueryClientProvider>

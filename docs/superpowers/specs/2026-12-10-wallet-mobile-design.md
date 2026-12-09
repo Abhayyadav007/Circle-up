@@ -48,3 +48,21 @@ Empty/zero balance, huge balance, unicode memo, negative/NaN/too-many-decimal am
 tap on confirm, retry after network failure reuses the same idempotency key, insufficient
 funds, superlike own content (server rejects → message), deleted content (404), no UPI app
 installed, expired intent, unlinking, paging with no duplicates, zero earnings state (no NaN).
+
+## API conformance (read from the backend design doc at commit time)
+Implemented exactly per its table: `GET /wallet`, `GET /wallet/transactions`, `POST /wallet/topups`
+(+`/{id}/verify`, `/{id}/mock-confirm`) with an `Idempotency-Key` **header**, `POST /wallet/links/nonce`,
+`POST|GET /wallet/links`, `DELETE /wallet/links/{id}`, `POST /superlikes` (`content_type` post|video, tier 1|5|10),
+`GET /superlikes/{type}/{id}/summary`, `GET /studio/earnings[/content|/history|/payouts]`,
+`POST /studio/earnings/payouts`. Errors: `{error:{code,message}}` (the shared client normalizes to
+`{status, code, message}`); `409 insufficient_funds` triggers the Top-up prompt.
+
+Mobile-side decisions that follow from it:
+- UPI URI comes from the server (`upi.uri`); the app never builds UPI links itself.
+- Crypto links are derived from `crypto.{to, chain_id, amount_base_units}` (MetaMask universal link;
+  Solana Pay with lamports→SOL by string math); malformed data yields no link instead of a bad one.
+- "Simulate payment" is always offered; a 404 (mock confirm disabled) is shown as a friendly notice.
+- Superlike count comes from the separate summary call; if it fails the badge is hidden.
+- Payout method is UPI only in the UI (API also allows evm/solana destinations).
+- Linking signatures cannot be produced in-app (no native deps): the user signs the shown message in their
+  wallet app and pastes the signature.

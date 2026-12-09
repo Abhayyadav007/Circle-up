@@ -1,7 +1,7 @@
+import { walletPage, payout, upiIntent, wallet } from "@/test/fixtures";
 import { http } from "@/test/mockHttp";
 
 import { walletApi } from "../api/walletApi";
-import { walletPage, payout, upiIntent, wallet } from "@/test/fixtures";
 
 jest.mock("@/api/client", () => ({ apiClient: require("@/test/mockHttp").apiClientMock }));
 

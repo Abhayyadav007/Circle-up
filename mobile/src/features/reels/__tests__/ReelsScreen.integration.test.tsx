@@ -168,4 +168,15 @@ describe("<ReelsScreen /> (HTTP mocked)", () => {
     fireEvent.press(screen.getByText("Retry"));
     expect(await screen.findByText("Reel 1")).toBeTruthy();
   });
+
+  it("superlike_button_on_a_reel_uses_the_video_content_type", async () => {
+    http.on("GET", "/reels", { items: [reel(1)], next_cursor: null });
+    http.on("GET", "/superlikes/video/r1/summary", { count: 0, total_units: 0, viewer_count: 0 });
+    http.on("POST", "/superlikes", { id: "s1", amount_minor: 5000, fee_minor: 500, creator_amount_minor: 4500, wallet_balance_minor: 0, created_at: "x" });
+    renderScreen();
+    fireEvent.press((await screen.findAllByLabelText("Superlike"))[0]!);
+    fireEvent.press(await screen.findByText("5x · ₹50.00"));
+    await screen.findByText("Superlike sent");
+    expect(http.callsTo("POST", "/superlikes")[0]!.body).toEqual({ content_type: "video", content_id: "r1", tier: 5 });
+  });
 });

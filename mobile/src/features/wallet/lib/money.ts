@@ -27,3 +27,8 @@ export function parseAmountToMinor(input: string): number | null {
   const minor = major * 100 + Number((m[2] ?? "").padEnd(2, "0") || 0);
   return minor > 0 ? minor : null;
 }
+
+/** Ledger amounts: "+₹100.00" for credits, "-₹10.00" for debits. */
+export function formatSigned(minor: number, currency: string): string {
+  return minor > 0 ? `+${formatMoney(minor, currency)}` : formatMoney(minor, currency);
+}

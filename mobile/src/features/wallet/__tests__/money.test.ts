@@ -1,4 +1,4 @@
-import { formatMoney, parseAmountToMinor } from "../lib/money";
+import { formatMoney, formatSigned, parseAmountToMinor } from "../lib/money";
 
 describe("formatMoney", () => {
   it("formats INR minor units with grouping and two decimals", () => {
@@ -38,5 +38,13 @@ describe("parseAmountToMinor", () => {
   );
   it("rejects amounts above the safe cap", () => {
     expect(parseAmountToMinor("10000000000")).toBeNull();
+  });
+});
+
+describe("formatSigned", () => {
+  it("prefixes + for credits and keeps - for debits", () => {
+    expect(formatSigned(10_000, "INR")).toBe("+₹100.00");
+    expect(formatSigned(-1000, "INR")).toBe("-₹10.00");
+    expect(formatSigned(0, "INR")).toBe("₹0.00");
   });
 });

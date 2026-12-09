@@ -21,9 +21,9 @@ export const http = {
     routes.set(key(method, url), typeof data === "function" ? (data as Handler) : () => data);
   },
   /** Make `method url` fail with an ApiError-shaped rejection. */
-  fail(method: Method, url: string, status: number, message = "failed") {
+  fail(method: Method, url: string, status: number, message = "failed", code = "error") {
     routes.set(key(method, url), () => {
-      throw { status, code: "error", message };
+      throw { status, code, message };
     });
   },
   reset() {

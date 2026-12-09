@@ -3,6 +3,7 @@ import { Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
 import { RemoteImage, Text } from "@/components/ui";
+import { SuperlikeButton } from "@/features/wallet/components/SuperlikeButton";
 import { VideoPlayer } from "@/features/videos/components/VideoPlayer";
 import { formatCount } from "@/features/videos/format";
 import { useVideoLike } from "@/features/videos/hooks/useVideoLike";
@@ -71,6 +72,7 @@ export function ReelItem({
           count={like.count}
           onPress={like.toggle}
         />
+        <SuperlikeButton contentType="video" contentId={reel.id} inverse />
         <Action
           label="Comments"
           icon="chatbubble-outline"
