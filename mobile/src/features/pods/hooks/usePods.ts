@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { podsApi } from "../api/podsApi";
-import type { CreatePodInput } from "../api/types";
+import type { ChannelKind, CreatePodInput, UpdatePodInput } from "../api/types";
 
 export const podKeys = {
   all: ["pods"] as const,
@@ -107,4 +107,19 @@ export function useModeration(podId: string) {
 
 export function useBans(podId: string, enabled: boolean) {
   return useQuery({ queryKey: podKeys.bans(podId), queryFn: () => podsApi.bans(podId), enabled });
+}
+
+/** Admin mutations: pod details, invite rotation, channels, deletion. */
+export function usePodAdmin(podId: string) {
+  const qc = useQueryClient();
+  const refreshPod = () => qc.invalidateQueries({ queryKey: podKeys.pod(podId) });
+  const refreshChannels = () => qc.invalidateQueries({ queryKey: podKeys.channels(podId) });
+  return {
+    update: useMutation({ mutationFn: (input: UpdatePodInput) => podsApi.update(podId, input), onSuccess: () => qc.invalidateQueries({ queryKey: podKeys.all }) }),
+    rotateInvite: useMutation({ mutationFn: () => podsApi.rotateInvite(podId), onSuccess: refreshPod }),
+    addChannel: useMutation({ mutationFn: (v: { name: string; kind: ChannelKind }) => podsApi.createChannel(podId, v), onSuccess: refreshChannels }),
+    renameChannel: useMutation({ mutationFn: (v: { channelId: string; name: string }) => podsApi.renameChannel(v.channelId, v.name), onSuccess: refreshChannels }),
+    deleteChannel: useMutation({ mutationFn: (channelId: string) => podsApi.deleteChannel(channelId), onSuccess: refreshChannels }),
+    deletePod: useMutation({ mutationFn: () => podsApi.remove(podId), onSuccess: () => qc.invalidateQueries({ queryKey: podKeys.all }) }),
+  };
 }
