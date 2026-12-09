@@ -123,3 +123,20 @@ archived / not started / ended / exhausted campaigns not served; frequency
 cap; pacing; concurrent impressions on one serve count once; concurrent
 spend never exceeds the budget; events by another user or after expiry
 rejected; refund happens once; expired token → 401.
+
+## Implementation notes (added while building)
+
+* Sponsored cards use a generic `WithSponsor<T>` wrapper (`#[serde(flatten)]`
+  item + optional `sponsored`), so organic JSON is byte-for-byte unchanged and
+  the feed/video_feeds edits are a few lines each.
+* An ad is never a repeat of content already on the page (the promoted item
+  is excluded from candidates when it is in the organic page).
+* Serving is best effort: a failure is logged and the page goes out without
+  an ad.
+* The frequency cap is checked without a lock: two simultaneous page loads by
+  one viewer can reach cap + 1 serves. Spend is unaffected (charging locks
+  the campaign row).
+* Migration 0044 adds `video_views (viewer_id, created_at)` for keyword
+  targeting (additive index on another slice's table).
+* Seeded campaigns get stats for the 7 days before today, so today's budget
+  is free and seeded ads serve in the app right away.

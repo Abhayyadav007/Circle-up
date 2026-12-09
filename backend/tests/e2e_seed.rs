@@ -14,8 +14,12 @@ use common::{catalog, shop_catalog};
 use sqlx::{Executor, PgPool};
 use uuid::Uuid;
 
+/// The seed binary. `SEED_BIN` overrides it: with a `CARGO_TARGET_DIR`
+/// shared by several worktrees, `debug/seed` can be replaced by another
+/// worktree's build mid-test; point `SEED_BIN` at this build's own copy.
 fn seed(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_seed"))
+    let bin = std::env::var("SEED_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_seed").into());
+    Command::new(bin)
         .args(args)
         .output()
         .expect("run seed binary")
