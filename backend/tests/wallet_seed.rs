@@ -38,8 +38,16 @@ async fn seeded_wallets_are_real_ledger_movements_the_api_reads_back() {
     let mut users: Vec<Uuid> = fans.iter().map(|f| f.id).collect();
     users.push(creator.id);
     let content = [
-        SeedContent { content_type: ContentType::Video, id: reel, creator: creator.id },
-        SeedContent { content_type: ContentType::Post, id: photo, creator: creator.id },
+        SeedContent {
+            content_type: ContentType::Video,
+            id: reel,
+            creator: creator.id,
+        },
+        SeedContent {
+            content_type: ContentType::Post,
+            id: photo,
+            creator: creator.id,
+        },
     ];
 
     let summary = seed::seed(&e.pool, &users, &content).await.unwrap();
@@ -50,15 +58,24 @@ async fn seeded_wallets_are_real_ledger_movements_the_api_reads_back() {
     assert_ledger_consistent(&e.pool).await;
 
     // Nobody superlikes their own content.
-    assert_eq!(count(&e, "SELECT count(*) FROM superlikes WHERE sender_id = creator_id").await, 0);
+    assert_eq!(
+        count(
+            &e,
+            "SELECT count(*) FROM superlikes WHERE sender_id = creator_id"
+        )
+        .await,
+        0
+    );
 
     // Fans see their balance and history through the API.
     let w = e.get_ok("/api/v1/wallet", fans[0].auth()).await;
-    let spent: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(amount_minor), 0)::BIGINT FROM superlikes WHERE sender_id = $1")
-        .bind(fans[0].id)
-        .fetch_one(&e.pool)
-        .await
-        .unwrap();
+    let spent: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount_minor), 0)::BIGINT FROM superlikes WHERE sender_id = $1",
+    )
+    .bind(fans[0].id)
+    .fetch_one(&e.pool)
+    .await
+    .unwrap();
     assert!(spent > 0);
     assert_eq!(w["balance_minor"], seed::TOPUP_MINOR - spent, "{w}");
     let links = e.get_ok("/api/v1/wallet/links", fans[0].auth()).await;
@@ -66,15 +83,23 @@ async fn seeded_wallets_are_real_ledger_movements_the_api_reads_back() {
 
     // The creator sees earnings net of the fee, minus the pending payout.
     let earn = e.get_ok("/api/v1/studio/earnings", creator.auth()).await;
-    let gross: i64 = sqlx::query_scalar("SELECT SUM(amount_minor - fee_minor)::BIGINT FROM superlikes WHERE creator_id = $1")
-        .bind(creator.id)
-        .fetch_one(&e.pool)
-        .await
-        .unwrap();
+    let gross: i64 = sqlx::query_scalar(
+        "SELECT SUM(amount_minor - fee_minor)::BIGINT FROM superlikes WHERE creator_id = $1",
+    )
+    .bind(creator.id)
+    .fetch_one(&e.pool)
+    .await
+    .unwrap();
     assert_eq!(earn["pending_payout_minor"], seed::PAYOUT_MINOR, "{earn}");
     assert_eq!(earn["balance_minor"], gross - seed::PAYOUT_MINOR, "{earn}");
-    let per_content = e.get_ok("/api/v1/studio/earnings/content", creator.auth()).await;
-    assert_eq!(per_content["items"].as_array().unwrap().len(), 2, "{per_content}");
+    let per_content = e
+        .get_ok("/api/v1/studio/earnings/content", creator.auth())
+        .await;
+    assert_eq!(
+        per_content["items"].as_array().unwrap().len(),
+        2,
+        "{per_content}"
+    );
     e.finish().await;
 }
 
@@ -85,8 +110,14 @@ async fn purge_removes_seeded_money_so_users_can_be_deleted_and_keeps_others() {
     let fan = e.signup(&E2e::username("seedf")).await;
     let real = e.signup(&E2e::username("real")).await;
     let reel = ready_video(&e.pool, creator.id, "reel", "public", "Seeded reel").await;
-    let content = [SeedContent { content_type: ContentType::Video, id: reel, creator: creator.id }];
-    seed::seed(&e.pool, &[fan.id, creator.id], &content).await.unwrap();
+    let content = [SeedContent {
+        content_type: ContentType::Video,
+        id: reel,
+        creator: creator.id,
+    }];
+    seed::seed(&e.pool, &[fan.id, creator.id], &content)
+        .await
+        .unwrap();
     // A real user's own top-up and superlike on seeded content.
     top_up(&e, &real, 5_000).await;
     let (status, body) = idem_post(
@@ -100,8 +131,14 @@ async fn purge_removes_seeded_money_so_users_can_be_deleted_and_keeps_others() {
     assert_eq!(status, axum::http::StatusCode::CREATED, "{body}");
 
     // Users with ledger accounts cannot simply be deleted (audit trail).
-    let blocked = sqlx::query("DELETE FROM users WHERE id = $1").bind(fan.id).execute(&e.pool).await;
-    assert!(blocked.is_err(), "ledger accounts must protect their owners");
+    let blocked = sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(fan.id)
+        .execute(&e.pool)
+        .await;
+    assert!(
+        blocked.is_err(),
+        "ledger accounts must protect their owners"
+    );
 
     let removed = seed::purge(&e.pool, &[fan.id, creator.id]).await.unwrap();
     assert!(removed > 0);
@@ -117,7 +154,9 @@ async fn purge_removes_seeded_money_so_users_can_be_deleted_and_keeps_others() {
     let real_tx = e.get_ok("/api/v1/wallet/transactions", real.auth()).await;
     assert_eq!(real_tx["items"].as_array().unwrap().len(), 1, "{real_tx}");
     // Append-only protection is back on after the purge.
-    let tamper = sqlx::query("DELETE FROM ledger_entries").execute(&e.pool).await;
+    let tamper = sqlx::query("DELETE FROM ledger_entries")
+        .execute(&e.pool)
+        .await;
     assert!(tamper.is_err(), "ledger entries must stay append-only");
     // Purging nobody is a no-op.
     assert_eq!(seed::purge(&e.pool, &[]).await.unwrap(), 0);

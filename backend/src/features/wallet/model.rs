@@ -205,7 +205,14 @@ mod tests {
     fn topup_amount_is_bounded() {
         assert!(validate_topup_amount(MIN_TOPUP_MINOR).is_ok());
         assert!(validate_topup_amount(MAX_TOPUP_MINOR).is_ok());
-        for bad in [0, -100, MIN_TOPUP_MINOR - 1, MAX_TOPUP_MINOR + 1, i64::MAX, i64::MIN] {
+        for bad in [
+            0,
+            -100,
+            MIN_TOPUP_MINOR - 1,
+            MAX_TOPUP_MINOR + 1,
+            i64::MAX,
+            i64::MIN,
+        ] {
             assert!(validate_topup_amount(bad).is_err(), "{bad} accepted");
         }
     }
@@ -215,7 +222,11 @@ mod tests {
         for c in [Chain::Evm, Chain::Solana] {
             assert_eq!(Chain::parse(c.as_str()), Some(c));
         }
-        for m in [PaymentMethod::Upi, PaymentMethod::Evm, PaymentMethod::Solana] {
+        for m in [
+            PaymentMethod::Upi,
+            PaymentMethod::Evm,
+            PaymentMethod::Solana,
+        ] {
             assert_eq!(PaymentMethod::parse(m.as_str()), Some(m));
         }
         for t in [ContentType::Post, ContentType::Video] {
@@ -245,7 +256,10 @@ mod tests {
             "0xZZ908400098527886E0F7030069857D2E4169EE7",
             "0x52908400098527886E0F7030069857D2E4169EÉ",
         ] {
-            assert!(Chain::Evm.normalize_address(bad).is_err(), "{bad:?} accepted");
+            assert!(
+                Chain::Evm.normalize_address(bad).is_err(),
+                "{bad:?} accepted"
+            );
         }
     }
 
@@ -256,7 +270,10 @@ mod tests {
         assert_eq!(Chain::Solana.normalize_address(&addr).unwrap(), addr);
         let short = bs58::encode([1u8; 31]).into_string();
         for bad in ["", "0OIl", short.as_str(), "not base58!", &"1".repeat(200)] {
-            assert!(Chain::Solana.normalize_address(bad).is_err(), "{bad:?} accepted");
+            assert!(
+                Chain::Solana.normalize_address(bad).is_err(),
+                "{bad:?} accepted"
+            );
         }
     }
 

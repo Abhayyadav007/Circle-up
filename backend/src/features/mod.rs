@@ -25,7 +25,7 @@ pub mod profiles;
 pub mod search;
 pub mod studio;
 pub mod video_feeds;
-pub mod wallet;
 pub mod video_pipeline;
 pub mod videos;
 pub mod views;
+pub mod wallet;

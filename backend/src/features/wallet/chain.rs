@@ -82,16 +82,22 @@ pub fn check_transfer(
         return Err(AppError::bad_request("transaction failed or is not final"));
     }
     if !same_address(chain, &transfer.to, expected_to) {
-        return Err(AppError::bad_request("transaction does not pay the platform address"));
+        return Err(AppError::bad_request(
+            "transaction does not pay the platform address",
+        ));
     }
     if transfer.amount_base_units < min_amount {
-        return Err(AppError::bad_request("transaction amount is below the quote"));
+        return Err(AppError::bad_request(
+            "transaction amount is below the quote",
+        ));
     }
     if !linked_addresses
         .iter()
         .any(|a| same_address(chain, a, &transfer.from))
     {
-        return Err(AppError::bad_request("transaction sender is not one of your linked wallets"));
+        return Err(AppError::bad_request(
+            "transaction sender is not one of your linked wallets",
+        ));
     }
     Ok(())
 }
@@ -208,7 +214,9 @@ impl<T: RpcTransport> JsonRpcChainVerifier<T> {
         let url = &self.evm_url;
         let chain_id = self.transport.call(url, "eth_chainId", json!([])).await?;
         if chain_id.as_str() != Some(SEPOLIA_CHAIN_ID_HEX) {
-            return Err(AppError::Upstream("evm node is not the Sepolia testnet; refusing".into()));
+            return Err(AppError::Upstream(
+                "evm node is not the Sepolia testnet; refusing".into(),
+            ));
         }
         let tx = self
             .transport
@@ -217,10 +225,18 @@ impl<T: RpcTransport> JsonRpcChainVerifier<T> {
         if tx.is_null() {
             return Ok(None);
         }
-        let field = |k: &str| tx.get(k).and_then(Value::as_str).ok_or_else(|| malformed(k));
+        let field = |k: &str| {
+            tx.get(k)
+                .and_then(Value::as_str)
+                .ok_or_else(|| malformed(k))
+        };
         let from = field("from")?.to_ascii_lowercase();
         // Contract creation has no `to`.
-        let to = tx.get("to").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase();
+        let to = tx
+            .get("to")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let value = field("value")?;
         let amount = u128::from_str_radix(value.trim_start_matches("0x"), 16)
             .map_err(|_| malformed("value"))?;
@@ -229,14 +245,24 @@ impl<T: RpcTransport> JsonRpcChainVerifier<T> {
             .call(url, "eth_getTransactionReceipt", json!([hash]))
             .await?;
         let success = receipt.get("status").and_then(Value::as_str) == Some("0x1");
-        Ok(Some(Transfer { from, to, amount_base_units: amount, success }))
+        Ok(Some(Transfer {
+            from,
+            to,
+            amount_base_units: amount,
+            success,
+        }))
     }
 
     async fn lookup_solana(&self, signature: &str) -> Result<Option<Transfer>, AppError> {
         let url = &self.solana_url;
-        let genesis = self.transport.call(url, "getGenesisHash", json!([])).await?;
+        let genesis = self
+            .transport
+            .call(url, "getGenesisHash", json!([]))
+            .await?;
         if genesis.as_str() != Some(SOLANA_DEVNET_GENESIS) {
-            return Err(AppError::Upstream("solana node is not devnet (testnet only); refusing".into()));
+            return Err(AppError::Upstream(
+                "solana node is not devnet (testnet only); refusing".into(),
+            ));
         }
         let tx = self
             .transport
@@ -250,7 +276,10 @@ impl<T: RpcTransport> JsonRpcChainVerifier<T> {
         if tx.is_null() {
             return Ok(None);
         }
-        let meta = tx.get("meta").filter(|m| m.is_object()).ok_or_else(|| malformed("meta"))?;
+        let meta = tx
+            .get("meta")
+            .filter(|m| m.is_object())
+            .ok_or_else(|| malformed("meta"))?;
         let err = meta.get("err").ok_or_else(|| malformed("meta.err"))?;
         let instructions = tx
             .pointer("/transaction/message/instructions")
@@ -264,7 +293,11 @@ impl<T: RpcTransport> JsonRpcChainVerifier<T> {
             })
             .and_then(|i| i.pointer("/parsed/info"))
             .ok_or_else(|| malformed("no system transfer"))?;
-        let text = |k: &str| info.get(k).and_then(Value::as_str).ok_or_else(|| malformed(k));
+        let text = |k: &str| {
+            info.get(k)
+                .and_then(Value::as_str)
+                .ok_or_else(|| malformed(k))
+        };
         Ok(Some(Transfer {
             from: text("source")?.to_string(),
             to: text("destination")?.to_string(),
@@ -294,13 +327,19 @@ mod tests {
             normalize_tx_hash(Chain::Evm, &EVM_HASH.to_uppercase().replace("0X", "0x")).unwrap(),
             EVM_HASH
         );
-        assert_eq!(normalize_tx_hash(Chain::Solana, &sol_hash()).unwrap(), sol_hash());
+        assert_eq!(
+            normalize_tx_hash(Chain::Solana, &sol_hash()).unwrap(),
+            sol_hash()
+        );
         let short_sol = bs58::encode([5u8; 32]).into_string();
         for (chain, bad) in [
             (Chain::Evm, ""),
             (Chain::Evm, "0x1234"),
             (Chain::Evm, &EVM_HASH[2..]),
-            (Chain::Evm, "0xzz8df016429689c079f3b2f6ad39fa052532c56795b733da78a91ebe6a713944"),
+            (
+                Chain::Evm,
+                "0xzz8df016429689c079f3b2f6ad39fa052532c56795b733da78a91ebe6a713944",
+            ),
             (Chain::Solana, ""),
             (Chain::Solana, short_sol.as_str()),
             (Chain::Solana, "0OIl"),
@@ -311,7 +350,12 @@ mod tests {
     }
 
     fn transfer(from: &str, to: &str, amount: u128) -> Transfer {
-        Transfer { from: from.into(), to: to.into(), amount_base_units: amount, success: true }
+        Transfer {
+            from: from.into(),
+            to: to.into(),
+            amount_base_units: amount,
+            success: true,
+        }
     }
 
     #[test]
@@ -321,17 +365,30 @@ mod tests {
         let linked = vec![me.clone()];
         let ok = transfer(&me.to_uppercase().replace("0X", "0x"), &platform, 100);
         check_transfer(Chain::Evm, &ok, &platform, 100, &linked).unwrap();
-        check_transfer(Chain::Evm, &transfer(&me, &platform, 101), &platform, 100, &linked).unwrap();
+        check_transfer(
+            Chain::Evm,
+            &transfer(&me, &platform, 101),
+            &platform,
+            100,
+            &linked,
+        )
+        .unwrap();
 
         let stranger = EvmTestKey::new(2).address();
-        let failed = Transfer { success: false, ..ok.clone() };
+        let failed = Transfer {
+            success: false,
+            ..ok.clone()
+        };
         for (t, why) in [
             (failed, "reverted"),
             (transfer(&me, &platform, 99), "too small"),
             (transfer(&me, &stranger, 100), "wrong recipient"),
             (transfer(&stranger, &platform, 100), "unlinked sender"),
         ] {
-            assert!(check_transfer(Chain::Evm, &t, &platform, 100, &linked).is_err(), "{why}");
+            assert!(
+                check_transfer(Chain::Evm, &t, &platform, 100, &linked).is_err(),
+                "{why}"
+            );
         }
         assert!(check_transfer(Chain::Evm, &ok, &platform, 100, &[]).is_err());
     }
@@ -350,7 +407,11 @@ mod tests {
     async fn mock_verifier_finds_only_registered_transfers_per_chain() {
         let mock = MockChainVerifier::new();
         let t = transfer("0xa", "0xb", 1);
-        mock.insert(Chain::Evm, &EVM_HASH.to_uppercase().replace("0X", "0x"), t.clone());
+        mock.insert(
+            Chain::Evm,
+            &EVM_HASH.to_uppercase().replace("0X", "0x"),
+            t.clone(),
+        );
         assert_eq!(mock.lookup(Chain::Evm, EVM_HASH).await.unwrap(), Some(t));
         assert_eq!(mock.lookup(Chain::Solana, EVM_HASH).await.unwrap(), None);
         assert_eq!(mock.lookup(Chain::Evm, &sol_hash()).await.unwrap(), None);
@@ -374,7 +435,10 @@ mod tests {
     #[async_trait]
     impl RpcTransport for Recorded {
         async fn call(&self, url: &str, method: &str, _params: Value) -> Result<Value, AppError> {
-            self.calls.lock().unwrap().push((url.to_string(), method.to_string()));
+            self.calls
+                .lock()
+                .unwrap()
+                .push((url.to_string(), method.to_string()));
             Ok(self.answers.get(method).cloned().unwrap_or(Value::Null))
         }
     }
@@ -397,7 +461,8 @@ mod tests {
 
     #[tokio::test]
     async fn json_rpc_reads_a_sepolia_native_transfer() {
-        let v = JsonRpcChainVerifier::new(Recorded::new(&evm_answers("0xaa36a7", "0x1")), "evm", "sol");
+        let v =
+            JsonRpcChainVerifier::new(Recorded::new(&evm_answers("0xaa36a7", "0x1")), "evm", "sol");
         let t = v.lookup(Chain::Evm, EVM_HASH).await.unwrap().unwrap();
         assert_eq!(t.from, "0xaaaa000000000000000000000000000000000001");
         assert_eq!(t.to, "0xbbbb000000000000000000000000000000000002");
@@ -410,11 +475,23 @@ mod tests {
     #[tokio::test]
     async fn json_rpc_marks_reverted_and_pending_transactions_unsuccessful() {
         let v = JsonRpcChainVerifier::new(Recorded::new(&evm_answers("0xaa36a7", "0x0")), "e", "s");
-        assert!(!v.lookup(Chain::Evm, EVM_HASH).await.unwrap().unwrap().success);
+        assert!(
+            !v.lookup(Chain::Evm, EVM_HASH)
+                .await
+                .unwrap()
+                .unwrap()
+                .success
+        );
         let mut pending = evm_answers("0xaa36a7", "0x1");
         pending[2].1 = Value::Null;
         let v = JsonRpcChainVerifier::new(Recorded::new(&pending), "e", "s");
-        assert!(!v.lookup(Chain::Evm, EVM_HASH).await.unwrap().unwrap().success);
+        assert!(
+            !v.lookup(Chain::Evm, EVM_HASH)
+                .await
+                .unwrap()
+                .unwrap()
+                .success
+        );
     }
 
     #[tokio::test]
@@ -422,11 +499,14 @@ mod tests {
         let v = JsonRpcChainVerifier::new(Recorded::new(&evm_answers("0x1", "0x1")), "e", "s");
         let err = v.lookup(Chain::Evm, EVM_HASH).await.unwrap_err();
         assert!(err.to_string().contains("testnet"), "{err}");
-        let calls = v.transport.calls.lock().unwrap();
-        assert_eq!(calls.len(), 1, "must not look the tx up on a non-testnet node");
+        let calls = v.transport.calls.lock().unwrap().len();
+        assert_eq!(calls, 1, "must not look the tx up on a non-testnet node");
 
         let v = JsonRpcChainVerifier::new(
-            Recorded::new(&[("getGenesisHash", json!("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"))]),
+            Recorded::new(&[(
+                "getGenesisHash",
+                json!("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"),
+            )]),
             "e",
             "s",
         );
@@ -435,7 +515,11 @@ mod tests {
 
     #[tokio::test]
     async fn json_rpc_unknown_transaction_is_none() {
-        let v = JsonRpcChainVerifier::new(Recorded::new(&[("eth_chainId", json!("0xaa36a7"))]), "e", "s");
+        let v = JsonRpcChainVerifier::new(
+            Recorded::new(&[("eth_chainId", json!("0xaa36a7"))]),
+            "e",
+            "s",
+        );
         assert_eq!(v.lookup(Chain::Evm, EVM_HASH).await.unwrap(), None);
         let v = JsonRpcChainVerifier::new(
             Recorded::new(&[("getGenesisHash", json!(SOLANA_DEVNET_GENESIS))]),
@@ -457,22 +541,40 @@ mod tests {
             ] } }
         });
         let v = JsonRpcChainVerifier::new(
-            Recorded::new(&[("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)), ("getTransaction", tx.clone())]),
+            Recorded::new(&[
+                ("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)),
+                ("getTransaction", tx.clone()),
+            ]),
             "e",
             "s",
         );
         let t = v.lookup(Chain::Solana, &sol_hash()).await.unwrap().unwrap();
         assert_eq!(t, transfer("Src1111", "Dst2222", 2_500_000));
-        assert!(v.transport.calls.lock().unwrap().iter().all(|(u, _)| u == "s"));
+        assert!(v
+            .transport
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(u, _)| u == "s"));
 
         let mut failed = tx;
         failed["meta"]["err"] = json!({ "InstructionError": [0, "Custom"] });
         let v = JsonRpcChainVerifier::new(
-            Recorded::new(&[("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)), ("getTransaction", failed)]),
+            Recorded::new(&[
+                ("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)),
+                ("getTransaction", failed),
+            ]),
             "e",
             "s",
         );
-        assert!(!v.lookup(Chain::Solana, &sol_hash()).await.unwrap().unwrap().success);
+        assert!(
+            !v.lookup(Chain::Solana, &sol_hash())
+                .await
+                .unwrap()
+                .unwrap()
+                .success
+        );
     }
 
     #[tokio::test]
@@ -482,7 +584,10 @@ mod tests {
         let v = JsonRpcChainVerifier::new(Recorded::new(&answers), "e", "s");
         assert!(v.lookup(Chain::Evm, EVM_HASH).await.is_err());
         let v = JsonRpcChainVerifier::new(
-            Recorded::new(&[("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)), ("getTransaction", json!({"meta": {}}))]),
+            Recorded::new(&[
+                ("getGenesisHash", json!(SOLANA_DEVNET_GENESIS)),
+                ("getTransaction", json!({"meta": {}})),
+            ]),
             "e",
             "s",
         );

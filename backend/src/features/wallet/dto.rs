@@ -160,4 +160,3 @@ pub struct PayoutDto {
     pub status: String,
     pub created_at: DateTime<Utc>,
 }
-

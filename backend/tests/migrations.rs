@@ -819,8 +819,12 @@ async fn ledger_transactions_must_balance_at_commit() {
             tx.commit().await
         }
     };
-    post_entries(vec![(ext, -100), (wallet, 100)]).await.unwrap();
-    let err = post_entries(vec![(ext, -100), (wallet, 99)]).await.unwrap_err();
+    post_entries(vec![(ext, -100), (wallet, 100)])
+        .await
+        .unwrap();
+    let err = post_entries(vec![(ext, -100), (wallet, 99)])
+        .await
+        .unwrap_err();
     assert!(err.to_string().contains("unbalanced"), "{err}");
     let err = post_entries(vec![(wallet, 0)]).await.unwrap_err();
     assert_eq!(
@@ -865,7 +869,10 @@ async fn superlikes_and_payouts_are_checked() {
     let db = TestDb::new().await;
     db.migrate_all().await;
     let p = &db.pool;
-    let (a, b) = (user(p, "super_a", None).await, user(p, "super_b", None).await);
+    let (a, b) = (
+        user(p, "super_a", None).await,
+        user(p, "super_b", None).await,
+    );
     assert_check_violation(
         p,
         "INSERT INTO superlikes (sender_id, creator_id, content_type, content_id, tier, amount_minor, fee_minor)

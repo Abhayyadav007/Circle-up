@@ -323,17 +323,32 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     // superlikes went to other people's content, one payout is pending, and
     // the ledger balances.
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM topup_intents WHERE status = 'confirmed'").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM topup_intents WHERE status = 'confirmed'"
+        )
+        .await,
         personas
     );
-    assert_eq!(count(&pool, "SELECT count(*) FROM linked_wallets").await, personas);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM linked_wallets").await,
+        personas
+    );
     assert!(count(&pool, "SELECT count(*) FROM superlikes").await > 0);
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM superlikes WHERE sender_id = creator_id").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM superlikes WHERE sender_id = creator_id"
+        )
+        .await,
         0
     );
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM payout_requests WHERE status = 'pending'").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM payout_requests WHERE status = 'pending'"
+        )
+        .await,
         1
     );
     assert_eq!(
@@ -394,12 +409,20 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     assert_eq!(count(&pool, "SELECT count(*) FROM pod_messages").await, 0);
     assert_eq!(files_under(media.path()), 0, "all mock files deleted");
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM ledger_accounts WHERE owner_id IS NOT NULL").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM ledger_accounts WHERE owner_id IS NOT NULL"
+        )
+        .await,
         0
     );
     assert_eq!(count(&pool, "SELECT count(*) FROM ledger_entries").await, 0);
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM ledger_accounts WHERE balance_minor <> 0").await,
+        count(
+            &pool,
+            "SELECT count(*) FROM ledger_accounts WHERE balance_minor <> 0"
+        )
+        .await,
         0,
         "system balances recomputed after the purge"
     );

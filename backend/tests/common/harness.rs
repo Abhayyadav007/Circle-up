@@ -164,9 +164,12 @@ impl E2e {
         let media_root = Scratch::new("media");
         let storage = make_storage(media_root.path());
         let state = match chain {
-            Some(chain) => {
-                AppState::from_parts_with_chain(config.clone(), pool.clone(), storage.clone(), chain)
-            }
+            Some(chain) => AppState::from_parts_with_chain(
+                config.clone(),
+                pool.clone(),
+                storage.clone(),
+                chain,
+            ),
             None => AppState::from_parts(config.clone(), pool.clone(), storage.clone()),
         };
         E2e {

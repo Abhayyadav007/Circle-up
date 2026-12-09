@@ -59,18 +59,27 @@ impl WalletConfig {
                 .map_err(|_| AppError::Config(format!("invalid {key}")))
         };
         let text = |key: &str, default: &str| {
-            get(key).filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_string())
+            get(key)
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| default.to_string())
         };
         Ok(WalletConfig {
             mock_payments: bool_of("WALLET_MOCK_PAYMENTS", true)?,
             webhook_secret: get("WALLET_WEBHOOK_SECRET").filter(|v| !v.is_empty()),
             chain_verifier,
-            evm_rpc_url: text("WALLET_EVM_RPC_URL", "https://ethereum-sepolia-rpc.publicnode.com"),
+            evm_rpc_url: text(
+                "WALLET_EVM_RPC_URL",
+                "https://ethereum-sepolia-rpc.publicnode.com",
+            ),
             solana_rpc_url: text("WALLET_SOLANA_RPC_URL", "https://api.devnet.solana.com"),
             upi_payee_vpa: text("WALLET_UPI_VPA", "circleup.test@upi"),
             upi_payee_name: text("WALLET_UPI_NAME", "Circleup Test"),
             // Defaults are public mock test keys: testnet/test credits only, never real funds.
-            evm_receiver: address("WALLET_EVM_RECEIVER", Chain::Evm, EvmTestKey::new(200).address())?,
+            evm_receiver: address(
+                "WALLET_EVM_RECEIVER",
+                Chain::Evm,
+                EvmTestKey::new(200).address(),
+            )?,
             solana_receiver: address(
                 "WALLET_SOLANA_RECEIVER",
                 Chain::Solana,
@@ -85,7 +94,12 @@ mod tests {
     use super::*;
 
     fn lookup(pairs: Vec<(&'static str, String)>) -> impl Fn(&str) -> Option<String> {
-        move |k| pairs.iter().find(|(key, _)| *key == k).map(|(_, v)| v.clone())
+        move |k| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == k)
+                .map(|(_, v)| v.clone())
+        }
     }
 
     #[test]
@@ -97,13 +111,22 @@ mod tests {
         assert!(c.evm_rpc_url.contains("sepolia"));
         assert!(c.solana_rpc_url.contains("devnet"));
         assert_eq!(c.upi_payee_vpa, "circleup.test@upi");
-        assert_eq!(Chain::Evm.normalize_address(&c.evm_receiver).unwrap(), c.evm_receiver);
-        assert_eq!(Chain::Solana.normalize_address(&c.solana_receiver).unwrap(), c.solana_receiver);
+        assert_eq!(
+            Chain::Evm.normalize_address(&c.evm_receiver).unwrap(),
+            c.evm_receiver
+        );
+        assert_eq!(
+            Chain::Solana.normalize_address(&c.solana_receiver).unwrap(),
+            c.solana_receiver
+        );
     }
 
     #[test]
     fn overrides_are_parsed_and_addresses_canonicalised() {
-        let evm = EvmTestKey::new(5).address().to_uppercase().replace("0X", "0x");
+        let evm = EvmTestKey::new(5)
+            .address()
+            .to_uppercase()
+            .replace("0X", "0x");
         let sol = SolanaTestKey::new(5).address();
         let c = WalletConfig::from_lookup(lookup(vec![
             ("WALLET_MOCK_PAYMENTS", "false".into()),
@@ -128,7 +151,10 @@ mod tests {
             vec![("WALLET_EVM_RECEIVER", "0x123".to_string())],
             vec![("WALLET_SOLANA_RECEIVER", "nope".to_string())],
         ] {
-            assert!(matches!(WalletConfig::from_lookup(lookup(pairs)), Err(AppError::Config(_))));
+            assert!(matches!(
+                WalletConfig::from_lookup(lookup(pairs)),
+                Err(AppError::Config(_))
+            ));
         }
     }
 }

@@ -78,7 +78,11 @@ mod tests {
     fn providers_match_their_method() {
         let cfg = WalletConfig::from_lookup(|_| None).unwrap();
         let s = WalletServices::new(&cfg, build_chain_verifier(&cfg));
-        for m in [PaymentMethod::Upi, PaymentMethod::Evm, PaymentMethod::Solana] {
+        for m in [
+            PaymentMethod::Upi,
+            PaymentMethod::Evm,
+            PaymentMethod::Solana,
+        ] {
             assert_eq!(s.provider(m).method(), m);
         }
         assert!(s.mock_payments);

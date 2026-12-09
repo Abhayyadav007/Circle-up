@@ -69,17 +69,19 @@ impl Idem {
     ) -> Result<Begun, AppError> {
         let key = idempotency::key_from_headers(headers)?;
         let hash = idempotency::request_hash(payload);
-        Ok(match repo::claim_key(conn, user, scope, &key, &hash).await? {
-            Some(replay) => Begun::Replay(
-                (
-                    StatusCode::from_u16(replay.status).unwrap_or(StatusCode::OK),
-                    [("idempotent-replayed", "true")],
-                    Json(replay.body),
-                )
-                    .into_response(),
-            ),
-            None => Begun::Fresh(Idem { user, scope, key }),
-        })
+        Ok(
+            match repo::claim_key(conn, user, scope, &key, &hash).await? {
+                Some(replay) => Begun::Replay(
+                    (
+                        StatusCode::from_u16(replay.status).unwrap_or(StatusCode::OK),
+                        [("idempotent-replayed", "true")],
+                        Json(replay.body),
+                    )
+                        .into_response(),
+                ),
+                None => Begun::Fresh(Idem { user, scope, key }),
+            },
+        )
     }
 
     /// Store the response on the key and build it.
@@ -90,7 +92,15 @@ impl Idem {
         body: impl Serialize,
     ) -> Result<Response, AppError> {
         let body = serde_json::to_value(body).map_err(|e| AppError::Unexpected(e.into()))?;
-        repo::complete_key(conn, self.user, self.scope, &self.key, status.as_u16(), &body).await?;
+        repo::complete_key(
+            conn,
+            self.user,
+            self.scope,
+            &self.key,
+            status.as_u16(),
+            &body,
+        )
+        .await?;
         Ok((status, Json(body)).into_response())
     }
 }
@@ -148,7 +158,11 @@ async fn entries_page(
 
 fn intent_dto(state: &AppState, row: &TopupRow) -> TopupIntentDto {
     let method = PaymentMethod::parse(&row.method).unwrap_or(PaymentMethod::Upi);
-    let (upi, crypto) = match state.wallet().provider(method).instructions(row.id, row.amount_minor) {
+    let (upi, crypto) = match state
+        .wallet()
+        .provider(method)
+        .instructions(row.id, row.amount_minor)
+    {
         Instructions::Upi(mut u) => {
             u.reference = row.reference.clone();
             (Some(u), None)
@@ -170,7 +184,11 @@ fn intent_dto(state: &AppState, row: &TopupRow) -> TopupIntentDto {
         method: row.method.clone(),
         amount_minor: row.amount_minor,
         currency: row.currency.trim().to_string(),
-        status: if expired { "expired".into() } else { row.status.clone() },
+        status: if expired {
+            "expired".into()
+        } else {
+            row.status.clone()
+        },
         expires_at: row.expires_at,
         confirmed_at: row.confirmed_at,
         upi,
@@ -191,7 +209,11 @@ pub async fn create_topup(
 
     let id = Uuid::new_v4();
     let reference = upi_reference(id);
-    let (crypto_amount, crypto_to) = match state.wallet().provider(method).instructions(id, body.amount_minor) {
+    let (crypto_amount, crypto_to) = match state
+        .wallet()
+        .provider(method)
+        .instructions(id, body.amount_minor)
+    {
         Instructions::Crypto(c) => (Some(c.amount_base_units), Some(c.to)),
         Instructions::Upi(_) => (None, None),
     };
@@ -209,7 +231,9 @@ pub async fn create_topup(
         },
     )
     .await?;
-    let response = idem.finish(&mut tx, StatusCode::CREATED, intent_dto(&state, &row)).await?;
+    let response = idem
+        .finish(&mut tx, StatusCode::CREATED, intent_dto(&state, &row))
+        .await?;
     tx.commit().await?;
     Ok(response)
 }
@@ -251,25 +275,39 @@ async fn confirm_locked(
     let method = PaymentMethod::parse(&row.method)
         .ok_or_else(|| AppError::Unexpected(anyhow::anyhow!("bad method in db")))?;
     let linked = match (method.chain(), &input) {
-        (Some(chain), ProofInput::TxHash(_)) => repo::linked_addresses(conn, row.user_id, chain.as_str()).await?,
+        (Some(chain), ProofInput::TxHash(_)) => {
+            repo::linked_addresses(conn, row.user_id, chain.as_str()).await?
+        }
         _ => Vec::new(),
     };
     let proof = match input {
         ProofInput::Mock => Proof::Mock,
         ProofInput::Webhook { amount_minor } => Proof::UpiWebhook { amount_minor },
-        ProofInput::TxHash(hash) => Proof::TxHash { hash, linked: &linked },
+        ProofInput::TxHash(hash) => Proof::TxHash {
+            hash,
+            linked: &linked,
+        },
     };
     let facts = IntentFacts {
         id: row.id,
         amount_minor: row.amount_minor,
         reference: row.reference.clone(),
-        crypto_amount_base_units: row.crypto_amount_base_units.as_deref().and_then(|a| a.parse().ok()),
+        crypto_amount_base_units: row
+            .crypto_amount_base_units
+            .as_deref()
+            .and_then(|a| a.parse().ok()),
         crypto_to: row.crypto_to.clone(),
     };
-    let confirmation = state.wallet().provider(method).confirm(&facts, proof).await?;
+    let confirmation = state
+        .wallet()
+        .provider(method)
+        .confirm(&facts, proof)
+        .await?;
     if let Some(hash) = &confirmation.tx_hash {
         if repo::tx_hash_used(conn, method.as_str(), hash).await? {
-            return Err(AppError::conflict("this transaction already paid another top-up"));
+            return Err(AppError::conflict(
+                "this transaction already paid another top-up",
+            ));
         }
     }
     let external = repo::system_account(conn, AccountKind::ExternalClearing).await?;
@@ -281,12 +319,24 @@ async fn confirm_locked(
         row.id,
         &format!("top-up via {}", method.as_str()),
         &[
-            Leg { account: external, amount: -row.amount_minor },
-            Leg { account: wallet, amount: row.amount_minor },
+            Leg {
+                account: external,
+                amount: -row.amount_minor,
+            },
+            Leg {
+                account: wallet,
+                amount: row.amount_minor,
+            },
         ],
     )
     .await?;
-    repo::mark_topup_confirmed(conn, row.id, posted.transaction_id, confirmation.tx_hash.as_deref()).await
+    repo::mark_topup_confirmed(
+        conn,
+        row.id,
+        posted.transaction_id,
+        confirmation.tx_hash.as_deref(),
+    )
+    .await
 }
 
 pub async fn mock_confirm(
@@ -298,12 +348,20 @@ pub async fn mock_confirm(
     if !state.wallet().mock_payments {
         return Err(AppError::NotFound("route"));
     }
-    let (mut tx, idem) = idempotent!(state, user.id, "topup.mock_confirm", headers, json!({ "id": id }));
+    let (mut tx, idem) = idempotent!(
+        state,
+        user.id,
+        "topup.mock_confirm",
+        headers,
+        json!({ "id": id })
+    );
     let row = repo::lock_topup(&mut tx, Some(id), Some(user.id), None)
         .await?
         .ok_or(AppError::NotFound("top-up"))?;
     let row = confirm_locked(&mut tx, &state, row, ProofInput::Mock).await?;
-    let response = idem.finish(&mut tx, StatusCode::OK, intent_dto(&state, &row)).await?;
+    let response = idem
+        .finish(&mut tx, StatusCode::OK, intent_dto(&state, &row))
+        .await?;
     tx.commit().await?;
     Ok(response)
 }
@@ -329,7 +387,9 @@ pub async fn verify_topup(
         .await?
         .ok_or(AppError::NotFound("top-up"))?;
     let row = confirm_locked(&mut tx, &state, row, ProofInput::TxHash(&body.tx_hash)).await?;
-    let response = idem.finish(&mut tx, StatusCode::OK, intent_dto(&state, &row)).await?;
+    let response = idem
+        .finish(&mut tx, StatusCode::OK, intent_dto(&state, &row))
+        .await?;
     tx.commit().await?;
     Ok(response)
 }
@@ -364,7 +424,9 @@ pub async fn upi_webhook(
                 &mut tx,
                 &state,
                 row,
-                ProofInput::Webhook { amount_minor: event.amount_minor },
+                ProofInput::Webhook {
+                    amount_minor: event.amount_minor,
+                },
             )
             .await?;
         }
@@ -389,11 +451,21 @@ pub async fn link_nonce(
     let chain = parse_chain(&body.chain)?;
     let address = chain.normalize_address(&body.address)?;
     if repo::active_nonce_count(state.db(), user.id).await? >= MAX_ACTIVE_NONCES {
-        return Err(AppError::conflict("too many pending link requests; try again later"));
+        return Err(AppError::conflict(
+            "too many pending link requests; try again later",
+        ));
     }
     let nonce = hex::encode(rand::random::<[u8; 16]>());
     let expires_at = Utc::now() + Duration::minutes(NONCE_TTL_MINUTES);
-    repo::insert_nonce(state.db(), user.id, chain.as_str(), &address, &nonce, expires_at).await?;
+    repo::insert_nonce(
+        state.db(),
+        user.id,
+        chain.as_str(),
+        &address,
+        &nonce,
+        expires_at,
+    )
+    .await?;
     Ok(Json(NonceResponse {
         message: signature::link_message(chain, &address, &nonce),
         nonce,
@@ -411,7 +483,9 @@ pub async fn link_wallet(
     let mut tx = state.db().begin().await?;
     let nonces = repo::lock_nonces(&mut tx, user.id, chain.as_str(), &address).await?;
     if nonces.is_empty() {
-        return Err(AppError::bad_request("no valid nonce for this address; request a new one"));
+        return Err(AppError::bad_request(
+            "no valid nonce for this address; request a new one",
+        ));
     }
     let used = nonces
         .iter()
@@ -422,7 +496,9 @@ pub async fn link_wallet(
         .ok_or_else(|| AppError::bad_request("invalid signature"))?;
     repo::use_nonce(&mut tx, used.0).await?;
     if repo::count_links(&mut tx, user.id).await? >= MAX_LINKED_WALLETS {
-        return Err(AppError::conflict(format!("at most {MAX_LINKED_WALLETS} linked wallets")));
+        return Err(AppError::conflict(format!(
+            "at most {MAX_LINKED_WALLETS} linked wallets"
+        )));
     }
     let linked = repo::insert_link(&mut tx, user.id, chain.as_str(), &address).await?;
     tx.commit().await?;
@@ -453,7 +529,8 @@ pub async fn delete_link(
 // ------------------------------------------------------------- superlikes --
 
 fn parse_content_type(raw: &str) -> Result<ContentType, AppError> {
-    ContentType::parse(raw).ok_or_else(|| AppError::bad_request("content_type must be post or video"))
+    ContentType::parse(raw)
+        .ok_or_else(|| AppError::bad_request("content_type must be post or video"))
 }
 
 /// The creator of content `viewer` may see, or 404.
@@ -465,12 +542,18 @@ async fn content_creator(
 ) -> Result<Uuid, AppError> {
     let creator = match content_type {
         ContentType::Post => repo::post_author(conn, id).await?,
-        ContentType::Video => repo::video_access(conn, id).await?.and_then(
-            |(author_id, visibility, status)| {
-                let facts = AccessFacts { author_id, visibility, status };
-                can_view(&facts, Some(viewer), Scope::Direct).then_some(author_id)
-            },
-        ),
+        ContentType::Video => {
+            repo::video_access(conn, id)
+                .await?
+                .and_then(|(author_id, visibility, status)| {
+                    let facts = AccessFacts {
+                        author_id,
+                        visibility,
+                        status,
+                    };
+                    can_view(&facts, Some(viewer), Scope::Direct).then_some(author_id)
+                })
+        }
     };
     creator.ok_or(AppError::NotFound("content"))
 }
@@ -487,7 +570,9 @@ pub async fn create_superlike(
 
     let creator = content_creator(&mut tx, content_type, body.content_id, user.id).await?;
     if creator == user.id {
-        return Err(AppError::bad_request("you cannot superlike your own content"));
+        return Err(AppError::bad_request(
+            "you cannot superlike your own content",
+        ));
     }
     let amount = tier.amount_minor();
     let (fee, share) = split_fee(amount);
@@ -502,9 +587,18 @@ pub async fn create_superlike(
         id,
         &format!("superlike {}x on {}", tier.units(), content_type.as_str()),
         &[
-            Leg { account: wallet, amount: -amount },
-            Leg { account: earnings, amount: share },
-            Leg { account: platform, amount: fee },
+            Leg {
+                account: wallet,
+                amount: -amount,
+            },
+            Leg {
+                account: earnings,
+                amount: share,
+            },
+            Leg {
+                account: platform,
+                amount: fee,
+            },
         ],
     )
     .await?;
@@ -546,7 +640,8 @@ pub async fn superlike_summary(
 ) -> Result<Json<SuperlikeSummary>, AppError> {
     let content_type = parse_content_type(&content_type)?;
     Ok(Json(
-        repo::superlike_summary(state.db(), content_type.as_str(), id, viewer.map(|v| v.id)).await?,
+        repo::superlike_summary(state.db(), content_type.as_str(), id, viewer.map(|v| v.id))
+            .await?,
     ))
 }
 
@@ -632,7 +727,9 @@ pub async fn create_payout(
             let address = chain.normalize_address(&body.destination)?;
             let linked = repo::linked_addresses(&mut tx, user.id, chain.as_str()).await?;
             if !linked.contains(&address) {
-                return Err(AppError::bad_request("destination must be one of your linked wallets"));
+                return Err(AppError::bad_request(
+                    "destination must be one of your linked wallets",
+                ));
             }
             address
         }
@@ -647,8 +744,14 @@ pub async fn create_payout(
         id,
         &format!("payout request via {}", method.as_str()),
         &[
-            Leg { account: earnings, amount: -body.amount_minor },
-            Leg { account: hold, amount: body.amount_minor },
+            Leg {
+                account: earnings,
+                amount: -body.amount_minor,
+            },
+            Leg {
+                account: hold,
+                amount: body.amount_minor,
+            },
         ],
     )
     .await?;

@@ -71,7 +71,13 @@ pub async fn idem(
     (res.status, json, replayed)
 }
 
-pub async fn idem_post(e2e: &E2e, uri: &str, who: &Session, key: &str, body: Value) -> (StatusCode, Value) {
+pub async fn idem_post(
+    e2e: &E2e,
+    uri: &str,
+    who: &Session,
+    key: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let (s, b, _) = idem(e2e, Method::POST, uri, who, key, body).await;
     (s, b)
 }
@@ -96,7 +102,9 @@ pub async fn concurrent(
             if let Some(k) = key {
                 req = req.header("idempotency-key", k);
             }
-            let req = req.body(Body::from(serde_json::to_vec(&body).unwrap())).unwrap();
+            let req = req
+                .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                .unwrap();
             barrier.wait().await;
             let res = router.oneshot(req).await.unwrap();
             let status = res.status();
@@ -144,7 +152,13 @@ pub async fn top_up(e2e: &E2e, who: &Session, amount_minor: i64) -> Value {
 }
 
 /// A `ready` video row (skips transcoding, which these tests don't need).
-pub async fn ready_video(pool: &PgPool, author: Uuid, kind: &str, visibility: &str, title: &str) -> Uuid {
+pub async fn ready_video(
+    pool: &PgPool,
+    author: Uuid,
+    kind: &str,
+    visibility: &str,
+    title: &str,
+) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO videos (author_id, kind, title, status, visibility, source_key)
          VALUES ($1, $2, $3, 'ready', $4, 'videos/x/source.mp4') RETURNING id",

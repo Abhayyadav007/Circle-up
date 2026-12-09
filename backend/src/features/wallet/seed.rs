@@ -55,7 +55,11 @@ impl std::fmt::Display for SeedSummary {
 /// links EVM key `10 + i` when `i` is even, else Solana key `50 + i`, and
 /// superlikes `content[(i + k) % n]` with tiers 10x/5x/1x, skipping their own.
 /// The first creator whose earnings reach [`PAYOUT_MINOR`] requests a payout.
-pub async fn seed(db: &PgPool, users: &[Uuid], content: &[SeedContent]) -> Result<SeedSummary, AppError> {
+pub async fn seed(
+    db: &PgPool,
+    users: &[Uuid],
+    content: &[SeedContent],
+) -> Result<SeedSummary, AppError> {
     let mut tx = db.begin().await?;
     let mut summary = SeedSummary::default();
     let external = repo::system_account(&mut tx, AccountKind::ExternalClearing).await?;
@@ -88,8 +92,14 @@ pub async fn seed(db: &PgPool, users: &[Uuid], content: &[SeedContent]) -> Resul
             intent,
             "top-up via upi (seed)",
             &[
-                Leg { account: external, amount: -TOPUP_MINOR },
-                Leg { account: wallet, amount: TOPUP_MINOR },
+                Leg {
+                    account: external,
+                    amount: -TOPUP_MINOR,
+                },
+                Leg {
+                    account: wallet,
+                    amount: TOPUP_MINOR,
+                },
             ],
         )
         .await?;
@@ -117,18 +127,31 @@ pub async fn seed(db: &PgPool, users: &[Uuid], content: &[SeedContent]) -> Resul
             }
             let amount = Tier::new(*units)?.amount_minor();
             let (fee, share) = split_fee(amount);
-            let earnings = repo::user_account(&mut tx, target.creator, AccountKind::CreatorEarnings).await?;
+            let earnings =
+                repo::user_account(&mut tx, target.creator, AccountKind::CreatorEarnings).await?;
             let id = Uuid::new_v4();
             let posted = repo::post_transfer(
                 &mut tx,
                 "superlike",
                 *user,
                 id,
-                &format!("superlike {units}x on {} (seed)", target.content_type.as_str()),
+                &format!(
+                    "superlike {units}x on {} (seed)",
+                    target.content_type.as_str()
+                ),
                 &[
-                    Leg { account: wallet, amount: -amount },
-                    Leg { account: earnings, amount: share },
-                    Leg { account: platform, amount: fee },
+                    Leg {
+                        account: wallet,
+                        amount: -amount,
+                    },
+                    Leg {
+                        account: earnings,
+                        amount: share,
+                    },
+                    Leg {
+                        account: platform,
+                        amount: fee,
+                    },
                 ],
             )
             .await?;
@@ -161,7 +184,9 @@ pub async fn seed(db: &PgPool, users: &[Uuid], content: &[SeedContent]) -> Resul
         .bind(creator)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((earnings, balance)) = earned else { continue };
+        let Some((earnings, balance)) = earned else {
+            continue;
+        };
         if balance < PAYOUT_MINOR {
             continue;
         }
@@ -173,8 +198,14 @@ pub async fn seed(db: &PgPool, users: &[Uuid], content: &[SeedContent]) -> Resul
             id,
             "payout request via upi (seed)",
             &[
-                Leg { account: earnings, amount: -PAYOUT_MINOR },
-                Leg { account: hold, amount: PAYOUT_MINOR },
+                Leg {
+                    account: earnings,
+                    amount: -PAYOUT_MINOR,
+                },
+                Leg {
+                    account: hold,
+                    amount: PAYOUT_MINOR,
+                },
             ],
         )
         .await?;

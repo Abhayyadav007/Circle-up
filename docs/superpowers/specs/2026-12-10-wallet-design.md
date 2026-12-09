@@ -38,7 +38,7 @@ are off by default and testnet-only.
 | UPI webhook | `POST /wallet/webhooks/upi`, HMAC-SHA256 of the raw body in `X-Webhook-Signature` with `WALLET_WEBHOOK_SECRET`; route answers 404 when the secret is unset. |
 | Chain verifier | `WALLET_CHAIN_VERIFIER=mock` (default) or `testnet`. Real adapter = JSON-RPC (`eth_getTransactionByHash`/receipt, Solana `getTransaction`), checks `eth_chainId == 11155111` / devnet genesis hash first and refuses otherwise. |
 | Idempotency | `Idempotency-Key` header (1–128 printable ASCII) **required** on every money-moving POST (top-up create, verify, mock-confirm, superlike, payout). Same key + same payload → same response (replayed); same key + different payload → 409. Scope = (user, operation). |
-| Payouts | From earnings into a `payout_clearing` hold account, status `pending`. Min ₹100 (10000). Destination: UPI VPA or linked wallet id. |
+| Payouts | From earnings into a `payout_clearing` hold account, status `pending`. Min ₹100 (10000). Destination: UPI VPA, or the address of one of the caller's linked wallets (same chain). |
 
 ## Data model (migrations 0050–0053)
 
@@ -77,7 +77,7 @@ Pagination: `?limit=1..50&cursor=…` → `{ "items": [...], "next_cursor": stri
 | POST | `/superlikes` * | `{ content_type: "post"\|"video", content_id, tier: 1\|5\|10 }` | 201 `{ id, amount_minor, fee_minor, creator_amount_minor, wallet_balance_minor, created_at }` |
 | GET | `/superlikes/{content_type}/{content_id}/summary` | – (auth optional) | `{ count, total_units, viewer_count }` |
 | GET | `/studio/earnings` | – | `{ balance_minor, lifetime_minor, pending_payout_minor, superlike_count, currency }` |
-| GET | `/studio/earnings/content` | – | page of `{ content_type, content_id, title, superlike_count, earned_minor }` (sorted by earned desc) |
+| GET | `/studio/earnings/content` | – | page of `{ content_type, content_id, title, superlike_count, earned_minor }` (sorted by last superlike time desc, keyset) |
 | GET | `/studio/earnings/history` | – | page of earnings ledger entries (same shape as wallet transactions) |
 | POST | `/studio/earnings/payouts` * | `{ amount_minor, method: "upi"\|"evm"\|"solana", destination }` | 201 `PayoutRequest { id, amount_minor, currency, method, destination, status: "pending", created_at }` |
 | GET | `/studio/earnings/payouts` | – | page of `PayoutRequest` |
@@ -94,7 +94,7 @@ Link message: `Circleup wallet link\naddress: <addr>\nchain: <chain>\nnonce: <no
 - Tx hash reuse across intents, tx from an unlinked address, wrong recipient, too-small amount, verifier "not found" → rejected.
 - Nonce: expired, reused, wrong address, bad/foreign signature, malformed hex/base58, address already linked to another user.
 - Superlike own content, private video of someone else, unknown/deleted content, invalid tier/type.
-- Payout over balance, below minimum, unicode/huge destination, unlinked wallet id.
+- Payout over balance, below minimum, unicode/huge destination, unlinked wallet address.
 - Unauthenticated access to every endpoint → 401; webhook with bad/missing HMAC → 401.
 - Ledger invariant: after every test, the sum of all entries per transaction is 0 and each balance equals the sum of its entries.
 
@@ -103,3 +103,14 @@ Link message: `Circleup wallet link\naddress: <addr>\nchain: <chain>\nnonce: <no
 - Superlike counts are a separate summary call, not embedded in feed items.
 - Real JSON-RPC adapter is unit-tested against recorded JSON only (no network in tests).
 - Payout execution, refunds and admin tooling are out of scope.
+
+## Deviations found while building (2026-12-10)
+
+- Crypto payout destination is a linked wallet's **address** (not its id), so clients can show it as-is.
+- `/studio/earnings/content` is ordered by last superlike time (a stable keyset) rather than earned amount; each item has `last_superlike_at`.
+- New error variant `AppError::InsufficientFunds` → 409 `insufficient_funds`.
+- At most 20 active (unused, unexpired) link nonces per user; linking tries the caller's 5 newest matching nonces.
+- `mock-confirm` works for every payment method (the dev path for crypto too), still only when `WALLET_MOCK_PAYMENTS=true`.
+- The UPI webhook has no bearer token; it is authenticated by the HMAC header instead (404 when no secret is configured).
+- Seed: `wallet::seed` gives every mock user a confirmed ₹500 UPI top-up, one linked mock wallet and superlikes on other creators' content, plus one pending ₹100 payout. Ledger accounts are `ON DELETE RESTRICT`, so `seed --reset` first calls `wallet::seed::purge`, which removes whole ledger transactions that touched mock accounts. To do that it disables the append-only trigger inside its own DB transaction and re-enables it before commit; this is dev only. It then recomputes the affected balances.
+- `seed::purge` caveat: a non-mock user who superliked mock content gets that money back. A non-mock creator's earnings from mock fans are removed; if that would go negative (already paid out), the purge fails and rolls back.

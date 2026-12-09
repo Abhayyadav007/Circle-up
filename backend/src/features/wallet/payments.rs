@@ -75,7 +75,11 @@ pub struct Confirmation {
 pub trait PaymentProvider: Send + Sync {
     fn method(&self) -> PaymentMethod;
     fn instructions(&self, intent_id: Uuid, amount_minor: i64) -> Instructions;
-    async fn confirm(&self, intent: &IntentFacts, proof: Proof<'_>) -> Result<Confirmation, AppError>;
+    async fn confirm(
+        &self,
+        intent: &IntentFacts,
+        proof: Proof<'_>,
+    ) -> Result<Confirmation, AppError>;
 }
 
 /// The UPI reference (`tr`) for an intent: ≤ 35 chars, alphanumeric.
@@ -129,13 +133,19 @@ impl PaymentProvider for UpiProvider {
         })
     }
 
-    async fn confirm(&self, intent: &IntentFacts, proof: Proof<'_>) -> Result<Confirmation, AppError> {
+    async fn confirm(
+        &self,
+        intent: &IntentFacts,
+        proof: Proof<'_>,
+    ) -> Result<Confirmation, AppError> {
         match proof {
             Proof::Mock => Ok(Confirmation::default()),
             Proof::UpiWebhook { amount_minor } if amount_minor == intent.amount_minor => {
                 Ok(Confirmation::default())
             }
-            Proof::UpiWebhook { .. } => Err(AppError::bad_request("amount does not match the intent")),
+            Proof::UpiWebhook { .. } => {
+                Err(AppError::bad_request("amount does not match the intent"))
+            }
             Proof::TxHash { .. } => Err(AppError::bad_request("UPI intents are not paid on chain")),
         }
     }
@@ -177,10 +187,16 @@ impl PaymentProvider for CryptoProvider {
         })
     }
 
-    async fn confirm(&self, intent: &IntentFacts, proof: Proof<'_>) -> Result<Confirmation, AppError> {
+    async fn confirm(
+        &self,
+        intent: &IntentFacts,
+        proof: Proof<'_>,
+    ) -> Result<Confirmation, AppError> {
         match proof {
             Proof::Mock => Ok(Confirmation::default()),
-            Proof::UpiWebhook { .. } => Err(AppError::bad_request("crypto intents have no UPI webhook")),
+            Proof::UpiWebhook { .. } => {
+                Err(AppError::bad_request("crypto intents have no UPI webhook"))
+            }
             Proof::TxHash { hash, linked } => {
                 let hash = normalize_tx_hash(self.chain, hash)?;
                 let transfer = self
@@ -193,7 +209,9 @@ impl PaymentProvider for CryptoProvider {
                     .crypto_amount_base_units
                     .unwrap_or_else(|| self.chain.quote(intent.amount_minor).0);
                 check_transfer(self.chain, &transfer, expected_to, min, linked)?;
-                Ok(Confirmation { tx_hash: Some(hash) })
+                Ok(Confirmation {
+                    tx_hash: Some(hash),
+                })
             }
         }
     }
@@ -206,7 +224,10 @@ mod tests {
     use crate::features::wallet::mock::EvmTestKey;
 
     fn upi() -> UpiProvider {
-        UpiProvider { payee_vpa: "circleup.test@upi".into(), payee_name: "Circleup Test".into() }
+        UpiProvider {
+            payee_vpa: "circleup.test@upi".into(),
+            payee_name: "Circleup Test".into(),
+        }
     }
 
     fn facts(amount_minor: i64) -> IntentFacts {
@@ -241,7 +262,9 @@ mod tests {
     #[test]
     fn upi_instructions_carry_the_deep_link() {
         let id = Uuid::from_u128(1);
-        let Instructions::Upi(i) = upi().instructions(id, 5_000) else { panic!() };
+        let Instructions::Upi(i) = upi().instructions(id, 5_000) else {
+            panic!()
+        };
         assert_eq!(i.reference, upi_reference(id));
         assert_eq!(i.payee_vpa, "circleup.test@upi");
         assert!(i.uri.starts_with("upi://pay?") && i.uri.contains("am=50.00"));
@@ -251,21 +274,51 @@ mod tests {
     async fn upi_accepts_mock_and_exact_webhook_only() {
         let p = upi();
         p.confirm(&facts(5_000), Proof::Mock).await.unwrap();
-        p.confirm(&facts(5_000), Proof::UpiWebhook { amount_minor: 5_000 }).await.unwrap();
-        assert!(p.confirm(&facts(5_000), Proof::UpiWebhook { amount_minor: 4_999 }).await.is_err());
-        assert!(p.confirm(&facts(5_000), Proof::TxHash { hash: "0x", linked: &[] }).await.is_err());
+        p.confirm(
+            &facts(5_000),
+            Proof::UpiWebhook {
+                amount_minor: 5_000,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(p
+            .confirm(
+                &facts(5_000),
+                Proof::UpiWebhook {
+                    amount_minor: 4_999
+                }
+            )
+            .await
+            .is_err());
+        assert!(p
+            .confirm(
+                &facts(5_000),
+                Proof::TxHash {
+                    hash: "0x",
+                    linked: &[]
+                }
+            )
+            .await
+            .is_err());
     }
 
     const HASH: &str = "0x88df016429689c079f3b2f6ad39fa052532c56795b733da78a91ebe6a713944b";
 
     fn evm(mock: Arc<MockChainVerifier>) -> CryptoProvider {
-        CryptoProvider { chain: Chain::Evm, receiver: EvmTestKey::new(200).address(), verifier: mock }
+        CryptoProvider {
+            chain: Chain::Evm,
+            receiver: EvmTestKey::new(200).address(),
+            verifier: mock,
+        }
     }
 
     #[test]
     fn crypto_instructions_quote_the_fake_rate_to_the_platform() {
         let p = evm(Arc::new(MockChainVerifier::new()));
-        let Instructions::Crypto(i) = p.instructions(Uuid::nil(), 100) else { panic!() };
+        let Instructions::Crypto(i) = p.instructions(Uuid::nil(), 100) else {
+            panic!()
+        };
         assert_eq!(i.chain, Chain::Evm);
         assert_eq!(i.chain_id, "11155111");
         assert_eq!(i.to, p.receiver);
@@ -281,14 +334,28 @@ mod tests {
         mock.insert(
             Chain::Evm,
             HASH,
-            Transfer { from: me.clone(), to: p.receiver.clone(), amount_base_units: 1_000_000_000_000, success: true },
+            Transfer {
+                from: me.clone(),
+                to: p.receiver.clone(),
+                amount_base_units: 1_000_000_000_000,
+                success: true,
+            },
         );
         let mut f = facts(100);
         f.crypto_amount_base_units = Some(1_000_000_000_000);
         f.crypto_to = Some(p.receiver.clone());
         let linked = vec![me];
         let upper = HASH.to_uppercase().replace("0X", "0x");
-        let c = p.confirm(&f, Proof::TxHash { hash: &upper, linked: &linked }).await.unwrap();
+        let c = p
+            .confirm(
+                &f,
+                Proof::TxHash {
+                    hash: &upper,
+                    linked: &linked,
+                },
+            )
+            .await
+            .unwrap();
         assert_eq!(c.tx_hash.as_deref(), Some(HASH));
     }
 
@@ -298,10 +365,31 @@ mod tests {
         let mut f = facts(100);
         f.crypto_amount_base_units = Some(1);
         f.crypto_to = Some(p.receiver.clone());
-        let err = p.confirm(&f, Proof::TxHash { hash: HASH, linked: &[] }).await.unwrap_err();
+        let err = p
+            .confirm(
+                &f,
+                Proof::TxHash {
+                    hash: HASH,
+                    linked: &[],
+                },
+            )
+            .await
+            .unwrap_err();
         assert!(err.to_string().contains("not found"), "{err}");
-        assert!(p.confirm(&f, Proof::TxHash { hash: "nope", linked: &[] }).await.is_err());
-        assert!(p.confirm(&f, Proof::UpiWebhook { amount_minor: 100 }).await.is_err());
+        assert!(p
+            .confirm(
+                &f,
+                Proof::TxHash {
+                    hash: "nope",
+                    linked: &[]
+                }
+            )
+            .await
+            .is_err());
+        assert!(p
+            .confirm(&f, Proof::UpiWebhook { amount_minor: 100 })
+            .await
+            .is_err());
         p.confirm(&f, Proof::Mock).await.unwrap();
     }
 }

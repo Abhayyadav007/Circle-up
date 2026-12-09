@@ -12,7 +12,13 @@ use common::wallet::*;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn superlike(e: &E2e, who: &Session, content_type: &str, id: Uuid, tier: i64) -> (StatusCode, Value) {
+async fn superlike(
+    e: &E2e,
+    who: &Session,
+    content_type: &str,
+    id: Uuid,
+    tier: i64,
+) -> (StatusCode, Value) {
     idem_post(
         e,
         "/api/v1/superlikes",
@@ -52,19 +58,25 @@ async fn superlike_moves_money_with_a_ten_percent_fee() {
     assert_eq!(earn["currency"], "INR");
     let w = e.get_ok("/api/v1/wallet", creator.auth()).await;
     assert_eq!(w["earnings_balance_minor"], 4_500);
-    assert_eq!(w["balance_minor"], 0, "earnings are not spendable wallet balance");
+    assert_eq!(
+        w["balance_minor"], 0,
+        "earnings are not spendable wallet balance"
+    );
 
-    let fee: i64 = sqlx::query_scalar("SELECT balance_minor FROM ledger_accounts WHERE kind = 'platform_fee'")
-        .fetch_one(&e.pool)
-        .await
-        .unwrap();
+    let fee: i64 =
+        sqlx::query_scalar("SELECT balance_minor FROM ledger_accounts WHERE kind = 'platform_fee'")
+            .fetch_one(&e.pool)
+            .await
+            .unwrap();
     assert_eq!(fee, 500);
 
     let tx = e.get_ok("/api/v1/wallet/transactions", fan.auth()).await;
     assert_eq!(tx["items"][0]["kind"], "superlike");
     assert_eq!(tx["items"][0]["amount_minor"], -5_000);
     assert_eq!(tx["items"][0]["balance_after_minor"], 15_000);
-    let hist = e.get_ok("/api/v1/studio/earnings/history", creator.auth()).await;
+    let hist = e
+        .get_ok("/api/v1/studio/earnings/history", creator.auth())
+        .await;
     assert_eq!(hist["items"][0]["kind"], "superlike");
     assert_eq!(hist["items"][0]["amount_minor"], 4_500);
     assert_ledger_consistent(&e.pool).await;
@@ -83,18 +95,40 @@ async fn superlike_summary_counts_units_and_the_viewers_own() {
     let post = e.create_post(&creator, "superlike me ✨", 0).await;
     top_up(&e, &a, 50_000).await;
     top_up(&e, &b, 50_000).await;
-    assert_eq!(superlike(&e, &a, "post", post, 1).await.0, StatusCode::CREATED);
-    assert_eq!(superlike(&e, &a, "post", post, 10).await.0, StatusCode::CREATED);
-    assert_eq!(superlike(&e, &b, "post", post, 5).await.0, StatusCode::CREATED);
+    assert_eq!(
+        superlike(&e, &a, "post", post, 1).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        superlike(&e, &a, "post", post, 10).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        superlike(&e, &b, "post", post, 5).await.0,
+        StatusCode::CREATED
+    );
 
     let uri = format!("/api/v1/superlikes/post/{post}/summary");
     let s = e.get_ok(&uri, a.auth()).await;
-    assert_eq!(s, json!({ "count": 3, "total_units": 16, "viewer_count": 2 }));
+    assert_eq!(
+        s,
+        json!({ "count": 3, "total_units": 16, "viewer_count": 2 })
+    );
     let s = e.get_ok(&uri, None).await;
-    assert_eq!(s, json!({ "count": 3, "total_units": 16, "viewer_count": 0 }));
-    let s = e.get_ok(&format!("/api/v1/superlikes/video/{}/summary", Uuid::new_v4()), None).await;
+    assert_eq!(
+        s,
+        json!({ "count": 3, "total_units": 16, "viewer_count": 0 })
+    );
+    let s = e
+        .get_ok(
+            &format!("/api/v1/superlikes/video/{}/summary", Uuid::new_v4()),
+            None,
+        )
+        .await;
     assert_eq!(s["count"], 0);
-    let (status, _) = e.get(&format!("/api/v1/superlikes/reel/{post}/summary"), None).await;
+    let (status, _) = e
+        .get(&format!("/api/v1/superlikes/reel/{post}/summary"), None)
+        .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     let earn = earnings(&e, &creator).await;
@@ -117,7 +151,10 @@ async fn superlike_without_enough_balance_is_rejected_and_writes_nothing() {
     let (status, _) = superlike(&e, &fan, "video", video, 5).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(balance(&e, &fan).await, 4_999);
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM superlikes").fetch_one(&e.pool).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM superlikes")
+        .fetch_one(&e.pool)
+        .await
+        .unwrap();
     assert_eq!(n, 0);
     assert_eq!(earnings(&e, &creator).await["balance_minor"], 0);
     assert_ledger_consistent(&e.pool).await;
@@ -143,7 +180,10 @@ async fn concurrent_superlikes_never_overdraw_the_wallet() {
         })
         .collect();
     let results = concurrent(&e, reqs).await;
-    let ok = results.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
+    let ok = results
+        .iter()
+        .filter(|(s, _)| *s == StatusCode::CREATED)
+        .count();
     let broke = results
         .iter()
         .filter(|(s, b)| *s == StatusCode::CONFLICT && b["error"]["code"] == "insufficient_funds")
@@ -165,15 +205,35 @@ async fn replayed_superlike_key_charges_once_even_concurrently() {
     let k = key();
     let body = json!({ "content_type": "video", "content_id": video, "tier": 1 });
     let reqs = (0..8)
-        .map(|_| ("/api/v1/superlikes".to_string(), fan.token.clone(), Some(k.clone()), body.clone()))
+        .map(|_| {
+            (
+                "/api/v1/superlikes".to_string(),
+                fan.token.clone(),
+                Some(k.clone()),
+                body.clone(),
+            )
+        })
         .collect();
     let results = concurrent(&e, reqs).await;
-    assert!(results.iter().all(|(s, _)| *s == StatusCode::CREATED), "{results:?}");
-    let ids: std::collections::HashSet<&str> = results.iter().map(|(_, b)| b["id"].as_str().unwrap()).collect();
+    assert!(
+        results.iter().all(|(s, _)| *s == StatusCode::CREATED),
+        "{results:?}"
+    );
+    let ids: std::collections::HashSet<&str> = results
+        .iter()
+        .map(|(_, b)| b["id"].as_str().unwrap())
+        .collect();
     assert_eq!(ids.len(), 1);
     assert_eq!(balance(&e, &fan).await, 9_000);
 
-    let (status, _) = idem_post(&e, "/api/v1/superlikes", &fan, &k, json!({ "content_type": "video", "content_id": video, "tier": 5 })).await;
+    let (status, _) = idem_post(
+        &e,
+        "/api/v1/superlikes",
+        &fan,
+        &k,
+        json!({ "content_type": "video", "content_id": video, "tier": 5 }),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT, "same key, other body");
     assert_eq!(balance(&e, &fan).await, 9_000);
     e.finish().await;
@@ -196,27 +256,78 @@ async fn superlike_targets_are_validated() {
     .await
     .unwrap();
 
-    assert_eq!(superlike(&e, &fan, "video", private, 1).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(superlike(&e, &fan, "video", processing, 1).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(superlike(&e, &fan, "video", Uuid::new_v4(), 1).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(superlike(&e, &fan, "post", Uuid::new_v4(), 1).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(superlike(&e, &fan, "post", unlisted, 1).await.0, StatusCode::NOT_FOUND, "wrong type");
-    assert_eq!(superlike(&e, &fan, "video", mine, 1).await.0, StatusCode::BAD_REQUEST, "own content");
-    assert_eq!(superlike(&e, &fan, "video", unlisted, 1).await.0, StatusCode::CREATED, "unlisted is reachable by link");
-    for (ty, tier) in [("video", 0), ("video", 2), ("video", 100), ("video", -1), ("reel", 1), ("", 1)] {
+    assert_eq!(
+        superlike(&e, &fan, "video", private, 1).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        superlike(&e, &fan, "video", processing, 1).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        superlike(&e, &fan, "video", Uuid::new_v4(), 1).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        superlike(&e, &fan, "post", Uuid::new_v4(), 1).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        superlike(&e, &fan, "post", unlisted, 1).await.0,
+        StatusCode::NOT_FOUND,
+        "wrong type"
+    );
+    assert_eq!(
+        superlike(&e, &fan, "video", mine, 1).await.0,
+        StatusCode::BAD_REQUEST,
+        "own content"
+    );
+    assert_eq!(
+        superlike(&e, &fan, "video", unlisted, 1).await.0,
+        StatusCode::CREATED,
+        "unlisted is reachable by link"
+    );
+    for (ty, tier) in [
+        ("video", 0),
+        ("video", 2),
+        ("video", 100),
+        ("video", -1),
+        ("reel", 1),
+        ("", 1),
+    ] {
         let (status, _) = superlike(&e, &fan, ty, unlisted, tier).await;
         assert!(status.is_client_error(), "{ty} {tier}");
     }
-    let (status, _) = idem_post(&e, "/api/v1/superlikes", &fan, &key(), json!({ "content_type": "video", "content_id": "nope", "tier": 1 })).await;
+    let (status, _) = idem_post(
+        &e,
+        "/api/v1/superlikes",
+        &fan,
+        &key(),
+        json!({ "content_type": "video", "content_id": "nope", "tier": 1 }),
+    )
+    .await;
     assert!(status.is_client_error());
     assert_eq!(balance(&e, &fan).await, 99_000);
 
     // Deleted content: no new superlikes, but earnings remain.
-    sqlx::query("DELETE FROM videos WHERE id = $1").bind(unlisted).execute(&e.pool).await.unwrap();
-    assert_eq!(superlike(&e, &fan, "video", unlisted, 1).await.0, StatusCode::NOT_FOUND);
+    sqlx::query("DELETE FROM videos WHERE id = $1")
+        .bind(unlisted)
+        .execute(&e.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        superlike(&e, &fan, "video", unlisted, 1).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(earnings(&e, &creator).await["balance_minor"], 900);
-    let content = e.get_ok("/api/v1/studio/earnings/content", creator.auth()).await;
-    assert_eq!(content["items"][0]["title"], Value::Null, "deleted content has no title");
+    let content = e
+        .get_ok("/api/v1/studio/earnings/content", creator.auth())
+        .await;
+    assert_eq!(
+        content["items"][0]["title"],
+        Value::Null,
+        "deleted content has no title"
+    );
     assert_eq!(content["items"][0]["earned_minor"], 900);
     assert_ledger_consistent(&e.pool).await;
     e.finish().await;
@@ -236,7 +347,9 @@ async fn earnings_by_content_and_history_paginate() {
     superlike(&e, &fan, "video", v2, 10).await;
     superlike(&e, &fan, "post", post, 5).await;
 
-    let p1 = e.get_ok("/api/v1/studio/earnings/content?limit=2", creator.auth()).await;
+    let p1 = e
+        .get_ok("/api/v1/studio/earnings/content?limit=2", creator.auth())
+        .await;
     let items = p1["items"].as_array().unwrap();
     assert_eq!(items.len(), 2, "{p1}");
     assert_eq!(items[0]["content_type"], "post");
@@ -244,18 +357,27 @@ async fn earnings_by_content_and_history_paginate() {
     assert_eq!(items[0]["earned_minor"], 4_500);
     assert_eq!(items[1]["title"], "Second");
     let c = p1["next_cursor"].as_str().unwrap();
-    let p2 = e.get_ok(&format!("/api/v1/studio/earnings/content?limit=2&cursor={c}"), creator.auth()).await;
+    let p2 = e
+        .get_ok(
+            &format!("/api/v1/studio/earnings/content?limit=2&cursor={c}"),
+            creator.auth(),
+        )
+        .await;
     assert_eq!(p2["items"][0]["title"], "First");
     assert_eq!(p2["items"][0]["superlike_count"], 2);
     assert_eq!(p2["items"][0]["earned_minor"], 1_800);
     assert_eq!(p2["next_cursor"], Value::Null);
 
-    let h = e.get_ok("/api/v1/studio/earnings/history?limit=3", creator.auth()).await;
+    let h = e
+        .get_ok("/api/v1/studio/earnings/history?limit=3", creator.auth())
+        .await;
     assert_eq!(h["items"].as_array().unwrap().len(), 3);
     assert!(h["next_cursor"].is_string());
 
     // The fan sees nothing in their own Studio earnings.
-    let fan_content = e.get_ok("/api/v1/studio/earnings/content", fan.auth()).await;
+    let fan_content = e
+        .get_ok("/api/v1/studio/earnings/content", fan.auth())
+        .await;
     assert_eq!(fan_content["items"], json!([]));
     e.finish().await;
 }
@@ -301,7 +423,14 @@ async fn payout_requests_hold_earnings_as_pending() {
         json!({ "amount_minor": 10_000, "method": "evm", "destination": EvmTestKey::new(70).address() }),
         json!({ "amount_minor": 10_000, "method": "paypal", "destination": "x" }),
     ] {
-        let (status, b) = idem_post(&e, "/api/v1/studio/earnings/payouts", &creator, &key(), body.clone()).await;
+        let (status, b) = idem_post(
+            &e,
+            "/api/v1/studio/earnings/payouts",
+            &creator,
+            &key(),
+            body.clone(),
+        )
+        .await;
         assert!(status.is_client_error(), "{body}: {status} {b}");
     }
     let (status, b) = idem_post(
@@ -312,7 +441,10 @@ async fn payout_requests_hold_earnings_as_pending() {
         json!({ "amount_minor": 10_000, "method": "upi", "destination": "creator@okaxis" }),
     )
     .await;
-    assert_eq!((status, b["error"]["code"].clone()), (StatusCode::CONFLICT, json!("insufficient_funds")));
+    assert_eq!(
+        (status, b["error"]["code"].clone()),
+        (StatusCode::CONFLICT, json!("insufficient_funds"))
+    );
 
     // Fans with no earnings cannot request payouts from their wallet balance.
     let (status, _) = idem_post(
@@ -325,9 +457,15 @@ async fn payout_requests_hold_earnings_as_pending() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    let list = e.get_ok("/api/v1/studio/earnings/payouts", creator.auth()).await;
+    let list = e
+        .get_ok("/api/v1/studio/earnings/payouts", creator.auth())
+        .await;
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
-    assert_eq!(e.get_ok("/api/v1/studio/earnings/payouts", fan.auth()).await["items"], json!([]));
+    assert_eq!(
+        e.get_ok("/api/v1/studio/earnings/payouts", fan.auth())
+            .await["items"],
+        json!([])
+    );
     assert_ledger_consistent(&e.pool).await;
     e.finish().await;
 }
@@ -343,9 +481,21 @@ async fn crypto_payouts_go_to_a_linked_wallet_only() {
         superlike(&e, &fan, "video", video, 10).await;
     }
     let k = EvmTestKey::new(71);
-    let (_, n) = e.post("/api/v1/wallet/links/nonce", creator.auth(), json!({ "chain": "evm", "address": k.address() })).await;
+    let (_, n) = e
+        .post(
+            "/api/v1/wallet/links/nonce",
+            creator.auth(),
+            json!({ "chain": "evm", "address": k.address() }),
+        )
+        .await;
     let sig = k.sign(n["message"].as_str().unwrap());
-    let (status, _) = e.post("/api/v1/wallet/links", creator.auth(), json!({ "chain": "evm", "address": k.address(), "signature": sig })).await;
+    let (status, _) = e
+        .post(
+            "/api/v1/wallet/links",
+            creator.auth(),
+            json!({ "chain": "evm", "address": k.address(), "signature": sig }),
+        )
+        .await;
     assert_eq!(status, StatusCode::CREATED);
 
     let (status, p) = idem_post(

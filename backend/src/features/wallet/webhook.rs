@@ -43,8 +43,17 @@ mod tests {
         let sig = sign("s3cret", b"{}");
         verify("s3cret", b"{}", Some(&sig)).unwrap();
         verify("s3cret", b"{}", Some(&sig.to_uppercase())).unwrap();
-        for bad in [None, Some(""), Some("zz"), Some(&sign("other", b"{}")[..]), Some(&sig[..10])] {
-            assert!(matches!(verify("s3cret", b"{}", bad), Err(AppError::Unauthorized)), "{bad:?}");
+        for bad in [
+            None,
+            Some(""),
+            Some("zz"),
+            Some(&sign("other", b"{}")[..]),
+            Some(&sig[..10]),
+        ] {
+            assert!(
+                matches!(verify("s3cret", b"{}", bad), Err(AppError::Unauthorized)),
+                "{bad:?}"
+            );
         }
         assert!(verify("s3cret", b"{ }", Some(&sig)).is_err());
     }

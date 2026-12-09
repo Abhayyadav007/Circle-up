@@ -16,10 +16,16 @@ pub fn router() -> Router<AppState> {
         .route("/wallet/topups", post(handlers::create_topup))
         .route("/wallet/topups/{id}", get(handlers::get_topup))
         .route("/wallet/topups/{id}/verify", post(handlers::verify_topup))
-        .route("/wallet/topups/{id}/mock-confirm", post(handlers::mock_confirm))
+        .route(
+            "/wallet/topups/{id}/mock-confirm",
+            post(handlers::mock_confirm),
+        )
         .route("/wallet/webhooks/upi", post(handlers::upi_webhook))
         .route("/wallet/links/nonce", post(handlers::link_nonce))
-        .route("/wallet/links", get(handlers::list_links).post(handlers::link_wallet))
+        .route(
+            "/wallet/links",
+            get(handlers::list_links).post(handlers::link_wallet),
+        )
         .route("/wallet/links/{id}", delete(handlers::delete_link))
         .route("/superlikes", post(handlers::create_superlike))
         .route(

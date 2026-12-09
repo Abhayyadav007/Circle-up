@@ -38,11 +38,11 @@ use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
 use circleup_backend::features::pods::validate as pods_validate;
 use circleup_backend::features::posts::variants;
-use circleup_backend::features::wallet::model::ContentType;
-use circleup_backend::features::wallet::seed::{self as wallet_seed, SeedContent};
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, Worker};
 use circleup_backend::features::videos::repository::{self as videos_repo, NewVideo};
+use circleup_backend::features::wallet::model::ContentType;
+use circleup_backend::features::wallet::seed::{self as wallet_seed, SeedContent};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use uuid::Uuid;
 

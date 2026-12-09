@@ -54,7 +54,11 @@ pub fn is_unique_violation(err: &sqlx::Error) -> bool {
 // ----------------------------------------------------------------- ledger --
 
 /// The caller's account of `kind`, created on first use.
-pub async fn user_account(conn: &mut PgConnection, owner: Uuid, kind: AccountKind) -> Result<Uuid, AppError> {
+pub async fn user_account(
+    conn: &mut PgConnection,
+    owner: Uuid,
+    kind: AccountKind,
+) -> Result<Uuid, AppError> {
     sqlx::query(
         "INSERT INTO ledger_accounts (owner_id, kind, currency) VALUES ($1, $2, $3)
          ON CONFLICT (owner_id, kind, currency) WHERE owner_id IS NOT NULL DO NOTHING",
@@ -124,7 +128,9 @@ pub async fn post_transfer(
     let legs: Vec<Leg> = legs.iter().copied().filter(|l| l.amount != 0).collect();
     let total: i128 = legs.iter().map(|l| l.amount as i128).sum();
     if total != 0 || legs.len() < 2 {
-        return Err(AppError::Unexpected(anyhow::anyhow!("unbalanced movement: {legs:?}")));
+        return Err(AppError::Unexpected(anyhow::anyhow!(
+            "unbalanced movement: {legs:?}"
+        )));
     }
     let mut ids: Vec<Uuid> = legs.iter().map(|l| l.account).collect();
     ids.sort();
@@ -136,10 +142,16 @@ pub async fn post_transfer(
     .fetch_all(&mut *conn)
     .await?;
     if locked.len() != ids.len() {
-        return Err(AppError::Unexpected(anyhow::anyhow!("unknown ledger account")));
+        return Err(AppError::Unexpected(anyhow::anyhow!(
+            "unknown ledger account"
+        )));
     }
     for (id, acct_kind, bal) in &locked {
-        let delta: i64 = legs.iter().filter(|l| l.account == *id).map(|l| l.amount).sum();
+        let delta: i64 = legs
+            .iter()
+            .filter(|l| l.account == *id)
+            .map(|l| l.amount)
+            .sum();
         let after = bal.checked_add(delta).ok_or(AppError::InsufficientFunds)?;
         if after < 0 && acct_kind != AccountKind::ExternalClearing.as_str() {
             return Err(AppError::InsufficientFunds);
@@ -291,7 +303,9 @@ pub async fn claim_key(
             status: status as u16,
             body,
         })),
-        _ => Err(AppError::conflict("request with this Idempotency-Key is in progress")),
+        _ => Err(AppError::conflict(
+            "request with this Idempotency-Key is in progress",
+        )),
     }
 }
 
@@ -433,7 +447,11 @@ pub async fn mark_topup_failed(conn: &mut PgConnection, id: Uuid) -> Result<(), 
 }
 
 /// Is `hash` already recorded on any intent of this method?
-pub async fn tx_hash_used(conn: &mut PgConnection, method: &str, hash: &str) -> Result<bool, AppError> {
+pub async fn tx_hash_used(
+    conn: &mut PgConnection,
+    method: &str,
+    hash: &str,
+) -> Result<bool, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM topup_intents WHERE method = $1 AND chain_tx_hash = $2)",
     )
@@ -508,10 +526,12 @@ pub async fn use_nonce(conn: &mut PgConnection, id: Uuid) -> Result<(), AppError
 }
 
 pub async fn count_links(conn: &mut PgConnection, user: Uuid) -> Result<i64, AppError> {
-    Ok(sqlx::query_scalar("SELECT count(*) FROM linked_wallets WHERE user_id = $1")
-        .bind(user)
-        .fetch_one(&mut *conn)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM linked_wallets WHERE user_id = $1")
+            .bind(user)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
 }
 
 pub async fn insert_link(
@@ -549,32 +569,42 @@ pub async fn list_links(db: &PgPool, user: Uuid) -> Result<Vec<LinkedWalletDto>,
 }
 
 /// Linked addresses of a user on one chain.
-pub async fn linked_addresses(conn: &mut PgConnection, user: Uuid, chain: &str) -> Result<Vec<String>, AppError> {
-    Ok(sqlx::query_scalar("SELECT address FROM linked_wallets WHERE user_id = $1 AND chain = $2")
-        .bind(user)
-        .bind(chain)
-        .fetch_all(&mut *conn)
-        .await?)
+pub async fn linked_addresses(
+    conn: &mut PgConnection,
+    user: Uuid,
+    chain: &str,
+) -> Result<Vec<String>, AppError> {
+    Ok(
+        sqlx::query_scalar("SELECT address FROM linked_wallets WHERE user_id = $1 AND chain = $2")
+            .bind(user)
+            .bind(chain)
+            .fetch_all(&mut *conn)
+            .await?,
+    )
 }
 
 pub async fn delete_link(db: &PgPool, id: Uuid, user: Uuid) -> Result<bool, AppError> {
-    Ok(sqlx::query("DELETE FROM linked_wallets WHERE id = $1 AND user_id = $2")
-        .bind(id)
-        .bind(user)
-        .execute(db)
-        .await?
-        .rows_affected()
-        == 1)
+    Ok(
+        sqlx::query("DELETE FROM linked_wallets WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user)
+            .execute(db)
+            .await?
+            .rows_affected()
+            == 1,
+    )
 }
 
 // ------------------------------------------------------------- superlikes --
 
 /// Post author, if the post exists.
 pub async fn post_author(conn: &mut PgConnection, id: Uuid) -> Result<Option<Uuid>, AppError> {
-    Ok(sqlx::query_scalar("SELECT author_id FROM posts WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT author_id FROM posts WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
 }
 
 /// `(author, visibility, status)` of a video, if it exists.
@@ -582,10 +612,12 @@ pub async fn video_access(
     conn: &mut PgConnection,
     id: Uuid,
 ) -> Result<Option<(Uuid, String, String)>, AppError> {
-    Ok(sqlx::query_as("SELECT author_id, visibility, status FROM videos WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?)
+    Ok(
+        sqlx::query_as("SELECT author_id, visibility, status FROM videos WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
 }
 
 pub struct NewSuperlike<'a> {
@@ -600,7 +632,10 @@ pub struct NewSuperlike<'a> {
     pub ledger_tx: Uuid,
 }
 
-pub async fn insert_superlike(conn: &mut PgConnection, s: NewSuperlike<'_>) -> Result<DateTime<Utc>, AppError> {
+pub async fn insert_superlike(
+    conn: &mut PgConnection,
+    s: NewSuperlike<'_>,
+) -> Result<DateTime<Utc>, AppError> {
     Ok(sqlx::query_scalar(
         "INSERT INTO superlikes (id, sender_id, creator_id, content_type, content_id, tier,
                                  amount_minor, fee_minor, ledger_tx_id)
@@ -704,7 +739,10 @@ pub struct NewPayout<'a> {
     pub ledger_tx: Uuid,
 }
 
-pub async fn insert_payout(conn: &mut PgConnection, p: NewPayout<'_>) -> Result<PayoutDto, AppError> {
+pub async fn insert_payout(
+    conn: &mut PgConnection,
+    p: NewPayout<'_>,
+) -> Result<PayoutDto, AppError> {
     Ok(sqlx::query_as(
         "INSERT INTO payout_requests (id, user_id, amount_minor, currency, method, destination, ledger_tx_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7)

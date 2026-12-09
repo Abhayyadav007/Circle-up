@@ -58,8 +58,9 @@ pub fn verify(chain: Chain, address: &str, message: &str, signature: &str) -> Re
             };
             let sig = Signature::from_slice(&raw[..64]).map_err(|_| bad())?;
             let rec = RecoveryId::from_byte(v).ok_or_else(bad)?;
-            let key = VerifyingKey::recover_from_prehash(&eip191_hash(message.as_bytes()), &sig, rec)
-                .map_err(|_| bad())?;
+            let key =
+                VerifyingKey::recover_from_prehash(&eip191_hash(message.as_bytes()), &sig, rec)
+                    .map_err(|_| bad())?;
             if evm_address(&key) == address.to_ascii_lowercase() {
                 Ok(())
             } else {
@@ -78,8 +79,11 @@ pub fn verify(chain: Chain, address: &str, message: &str, signature: &str) -> Re
                 .map_err(|_| bad())?
                 .try_into()
                 .map_err(|_| bad())?;
-            key.verify_strict(message.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig_bytes))
-                .map_err(|_| bad())
+            key.verify_strict(
+                message.as_bytes(),
+                &ed25519_dalek::Signature::from_bytes(&sig_bytes),
+            )
+            .map_err(|_| bad())
         }
     }
 }
@@ -92,7 +96,10 @@ mod tests {
     #[test]
     fn link_message_names_address_chain_and_nonce() {
         let m = link_message(Chain::Evm, "0xabc", "n123");
-        assert_eq!(m, "Circleup wallet link\naddress: 0xabc\nchain: evm\nnonce: n123");
+        assert_eq!(
+            m,
+            "Circleup wallet link\naddress: 0xabc\nchain: evm\nnonce: n123"
+        );
     }
 
     #[test]
@@ -142,7 +149,10 @@ mod tests {
         let truncated = &sig[..sig.len() - 2];
         let bad_v = format!("{}1f", &sig[..sig.len() - 2]);
         for bad in ["", "0x", "zz", truncated, bad_v.as_str(), &"0x".repeat(500)] {
-            assert!(verify(Chain::Evm, &a.address(), "msg", bad).is_err(), "{bad:?}");
+            assert!(
+                verify(Chain::Evm, &a.address(), "msg", bad).is_err(),
+                "{bad:?}"
+            );
         }
         let zero = format!("0x{}1b", "00".repeat(64));
         assert!(verify(Chain::Evm, &a.address(), "msg", &zero).is_err());
@@ -163,7 +173,10 @@ mod tests {
         assert!(verify(Chain::Solana, &a.address(), "msg2", &sig).is_err());
         let short = bs58::encode([7u8; 63]).into_string();
         for bad in ["", "0OIl", short.as_str(), &"1".repeat(500)] {
-            assert!(verify(Chain::Solana, &a.address(), "msg", bad).is_err(), "{bad:?}");
+            assert!(
+                verify(Chain::Solana, &a.address(), "msg", bad).is_err(),
+                "{bad:?}"
+            );
         }
         assert!(verify(Chain::Solana, "not-a-key", "msg", &sig).is_err());
     }

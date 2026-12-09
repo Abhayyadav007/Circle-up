@@ -50,9 +50,24 @@ mod tests {
 
     #[test]
     fn key_is_required_bounded_and_printable() {
-        assert_eq!(key_from_headers(&headers(Some(b"abc-123_X:y"))).unwrap(), "abc-123_X:y");
-        assert_eq!(key_from_headers(&headers(Some(&[b'k'; 128]))).unwrap().len(), 128);
-        for bad in [None, Some(&b""[..]), Some(&[b'k'; 129][..]), Some(b"has space"), Some(b"tab\there"), Some("ü".as_bytes())] {
+        assert_eq!(
+            key_from_headers(&headers(Some(b"abc-123_X:y"))).unwrap(),
+            "abc-123_X:y"
+        );
+        assert_eq!(
+            key_from_headers(&headers(Some(&[b'k'; 128])))
+                .unwrap()
+                .len(),
+            128
+        );
+        for bad in [
+            None,
+            Some(&b""[..]),
+            Some(&[b'k'; 129][..]),
+            Some(b"has space"),
+            Some(b"tab\there"),
+            Some("ü".as_bytes()),
+        ] {
             assert!(key_from_headers(&headers(bad)).is_err(), "{bad:?}");
         }
     }
