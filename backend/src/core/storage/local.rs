@@ -116,6 +116,7 @@ fn content_type_for(path: &Path) -> String {
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
+        // HLS output of the transcoder: players reject octet-stream playlists.
         Some("m3u8") => "application/vnd.apple.mpegurl",
         Some("ts") => "video/mp2t",
         Some("mp4") => "video/mp4",
