@@ -156,6 +156,27 @@ pub const REPLIES: [&str; 6] = [
 ];
 
 /// Pick from a non-empty list by any index (wraps around).
+/// Live stream titles (≤ 100 chars).
+pub const LIVE_TITLES: [&str; 5] = [
+    "Sunday morning studio session",
+    "Q&A: ask me anything",
+    "Cooking dinner live",
+    "Sunset walk by the river",
+    "Editing my next video",
+];
+
+/// Live chat lines (≤ 500 chars).
+pub const LIVE_CHAT: [&str; 8] = [
+    "Hi from Lisbon! 👋",
+    "First time catching you live",
+    "What camera is this?",
+    "The audio is great today",
+    "Can you show that again?",
+    "🔥🔥🔥",
+    "Love this, thanks for streaming",
+    "Will this be saved as a video?",
+];
+
 pub fn pick<T: Copy>(items: &[T], index: usize) -> T {
     items[index % items.len()]
 }

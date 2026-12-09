@@ -116,14 +116,21 @@ pub async fn ingest_segment(
     // Out-of-range seqs can't be stored; report them like any other gap.
     let expected = stream.last_seq.map_or(0, |s| s + 1);
     let Ok(seq) = i32::try_from(seq) else {
-        return Err(AppError::conflict(format!("expected segment {expected}, got {seq}")));
+        return Err(AppError::conflict(format!(
+            "expected segment {expected}, got {seq}"
+        )));
     };
     let stored = if seq >= 0 {
         repo::stored_segment(&mut tx, stream_id, seq).await?
     } else {
         None
     };
-    match segment_decision(stream.last_seq, seq, stored.as_ref().map(|s| s.0.as_str()), &hash) {
+    match segment_decision(
+        stream.last_seq,
+        seq,
+        stored.as_ref().map(|s| s.0.as_str()),
+        &hash,
+    ) {
         SegmentDecision::AlreadyStored => {
             let duration_ms = stored.map_or(0, |s| s.1);
             tx.commit().await?;
@@ -210,7 +217,9 @@ pub async fn create_stream(state: &AppState, owner: Uuid, title: &str) -> Result
         if current.fresh {
             return Err(AppError::conflict("you are already live"));
         }
-        stale_vod = end_locked(state, &mut tx, &current).await?.map(|v| (current.id, v));
+        stale_vod = end_locked(state, &mut tx, &current)
+            .await?
+            .map(|v| (current.id, v));
     }
     let id = repo::insert_stream(&mut tx, owner, title).await?;
     tx.commit().await?;
@@ -270,7 +279,11 @@ pub async fn build_vod(
     let result = async {
         let dir = TempDir::new()?;
         let mut files = Vec::new();
-        for (i, key) in repo::all_segment_keys(state.db(), stream).await?.iter().enumerate() {
+        for (i, key) in repo::all_segment_keys(state.db(), stream)
+            .await?
+            .iter()
+            .enumerate()
+        {
             let bytes = state
                 .storage()
                 .download(key)
@@ -283,7 +296,10 @@ pub async fn build_vod(
         let out = dir.path().join("recording.mp4");
         converter.concat(&files, &out).await?;
         let bytes = tokio::fs::read(&out).await.map_err(io_error)?;
-        state.storage().upload(&source_key, "video/mp4", bytes).await?;
+        state
+            .storage()
+            .upload(&source_key, "video/mp4", bytes)
+            .await?;
         videos::finalize_owned(state.db(), video, owner).await?;
         Ok::<_, AppError>(())
     }

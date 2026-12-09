@@ -246,17 +246,26 @@ mod tests {
     use super::*;
 
     fn strs(args: &[OsString]) -> Vec<String> {
-        args.iter().map(|a| a.to_string_lossy().into_owned()).collect()
+        args.iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
     }
 
     fn after<'a>(args: &'a [String], flag: &str) -> &'a str {
-        let i = args.iter().position(|a| a == flag).unwrap_or_else(|| panic!("{flag}"));
+        let i = args
+            .iter()
+            .position(|a| a == flag)
+            .unwrap_or_else(|| panic!("{flag}"));
         &args[i + 1]
     }
 
     #[test]
     fn segment_args_encode_h264_aac_mpegts_with_a_fixed_gop() {
-        let a = strs(&segment_args(Path::new("in.mp4"), Path::new("out.ts"), true));
+        let a = strs(&segment_args(
+            Path::new("in.mp4"),
+            Path::new("out.ts"),
+            true,
+        ));
         assert_eq!(after(&a, "-i"), "in.mp4");
         assert_eq!(after(&a, "-c:v"), "libx264");
         assert_eq!(after(&a, "-c:a"), "aac");
@@ -269,7 +278,11 @@ mod tests {
 
     #[test]
     fn silent_chunks_get_a_silent_audio_track() {
-        let a = strs(&segment_args(Path::new("in.mp4"), Path::new("out.ts"), false));
+        let a = strs(&segment_args(
+            Path::new("in.mp4"),
+            Path::new("out.ts"),
+            false,
+        ));
         assert!(a.iter().any(|s| s == "anullsrc=r=48000:cl=stereo"));
         assert!(a.contains(&"1:a:0".to_string()) && a.contains(&"-shortest".to_string()));
     }
@@ -277,7 +290,10 @@ mod tests {
     #[test]
     fn filter_caps_the_short_edge_and_fixes_the_frame_rate() {
         let f = video_filter();
-        assert!(f.contains("min(720,iw)") && f.contains("min(720,ih)"), "{f}");
+        assert!(
+            f.contains("min(720,iw)") && f.contains("min(720,ih)"),
+            "{f}"
+        );
         assert!(f.contains("fps=30") && f.contains("format=yuv420p") && f.contains("setsar=1"));
     }
 

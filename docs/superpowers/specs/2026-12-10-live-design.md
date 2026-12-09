@@ -27,14 +27,16 @@ The phone records consecutive ~4 s MP4 chunks and uploads each one:
   of an already accepted `seq` with the same bytes (sha256) is an idempotent 200.
   A replay with different bytes is a 409. A gap or a seq from the future is a 409
   whose body names the expected seq. The phone retries.
-- Bounded: body ≤ `LIVE_MAX_SEGMENT_BYTES` (default 16 MiB) → 413. The converted
-  chunk must be > 0 and ≤ 6 s → 422.
+- Bounded: body ≤ 16 MiB → 413; empty or undecodable → 400; the converted
+  chunk must be > 0 and ≤ 6.5 s (EXTINF rounds to ≤ TARGETDURATION) → 422; at
+  most 900 chunks (≈ 1 h) per stream → 409.
 - Upload, convert and register run while the stream row is locked
   (`SELECT … FOR UPDATE`), so concurrent uploads of one stream serialize and
   duplicates can't race.
 - Conversion sits behind `LiveConverter` (ffmpeg implementation plus a fake for
-  tests): H.264 + AAC MPEG-TS, ≤ 720p short edge, constant 30 fps, timestamps
-  offset to continue the stream.
+  tests): H.264 + AAC MPEG-TS, ≤ 720p short edge, constant 30 fps, 2 s GOP,
+  and a silent track for chunks without audio. Timestamps are not rewritten:
+  the discontinuity tags tell players each chunk restarts.
 - Playlist `live/{id}/index.m3u8`: a sliding window of the last 6 segments,
   `#EXT-X-DISCONTINUITY` before every segment after the first,
   `EXT-X-MEDIA-SEQUENCE` / `EXT-X-DISCONTINUITY-SEQUENCE` kept consistent, and a
@@ -77,7 +79,7 @@ stream with zero segments ends without a VOD.
 | POST | `/live/streams/{id}/end` | owner | idempotent; 404 for non-owners |
 | PUT | `/live/streams/{id}/segments/{seq}` | owner | raw body, rules above |
 | POST | `/live/streams/{id}/heartbeat` | user | upsert presence → `{viewer_count}` (seen ≤ 30 s ago) |
-| GET | `/live/streams/{id}/chat?cursor=&limit=` | public | messages after the cursor (oldest first); no cursor = latest `limit` |
+| GET | `/live/streams/{id}/chat?cursor=&limit=` | public | messages after the cursor (the last seen message id, a BIGSERIAL), oldest first; no cursor = latest `limit` (≤ 100) |
 | POST | `/live/streams/{id}/chat` | user | `{body}` 1–500 chars; 409 if ended, 403 if muted, 429 over 5 per 10 s |
 | DELETE | `/live/streams/{id}/chat/{message_id}` | author or stream owner | soft delete, 204 |
 | POST | `/live/streams/{id}/mutes` | owner | `{user_id}` → 204 (idempotent; you can't mute yourself) |
@@ -100,3 +102,14 @@ end twice (idempotent), end with no segments (no VOD), VOD becomes a ready video
 chat: empty/whitespace/601 chars/unicode/control chars, muted user, rate limit,
 delete by a stranger (404), cursor paging without duplicates, heartbeat counts
 distinct viewers and expires, report twice, unauthenticated writes (401).
+
+## Known gaps
+
+- The VOD build holds the joined recording in memory (`StorageService::upload`
+  takes bytes); bounded by the 900-chunk cap (~1 h at ≤ 720p).
+- With R2, playlists are uploaded without a `Cache-Control: no-cache` object
+  header (the storage trait has no header parameter); only `/media` (local)
+  sets it.
+- Live media under `live/{id}/` is kept after the VOD is built (no cleanup job).
+- The chat id cursor can, in theory, skip a message whose insert commits after
+  a later id was already polled (BIGSERIAL ids are assigned before commit).

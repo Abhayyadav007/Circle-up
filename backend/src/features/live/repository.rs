@@ -133,11 +133,13 @@ pub async fn insert_stream(
     owner: Uuid,
     title: &str,
 ) -> Result<Uuid, AppError> {
-    let res = sqlx::query_scalar("INSERT INTO live_streams (owner_id, title) VALUES ($1, $2) RETURNING id")
-        .bind(owner)
-        .bind(title)
-        .fetch_one(conn)
-        .await;
+    let res = sqlx::query_scalar(
+        "INSERT INTO live_streams (owner_id, title) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(owner)
+    .bind(title)
+    .fetch_one(conn)
+    .await;
     match res {
         Ok(id) => Ok(id),
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
@@ -182,13 +184,13 @@ pub async fn stored_segment(
     stream: Uuid,
     seq: i32,
 ) -> Result<Option<(String, i32)>, AppError> {
-    Ok(
-        sqlx::query_as("SELECT sha256, duration_ms FROM live_segments WHERE stream_id = $1 AND seq = $2")
-            .bind(stream)
-            .bind(seq)
-            .fetch_optional(conn)
-            .await?,
+    Ok(sqlx::query_as(
+        "SELECT sha256, duration_ms FROM live_segments WHERE stream_id = $1 AND seq = $2",
     )
+    .bind(stream)
+    .bind(seq)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn insert_segment(
@@ -218,7 +220,10 @@ pub async fn insert_segment(
 }
 
 /// The last [`WINDOW`] segments, ascending.
-pub async fn window(conn: &mut PgConnection, stream: Uuid) -> Result<Vec<PlaylistSegment>, AppError> {
+pub async fn window(
+    conn: &mut PgConnection,
+    stream: Uuid,
+) -> Result<Vec<PlaylistSegment>, AppError> {
     let mut rows: Vec<(i32, i32)> = sqlx::query_as(
         "SELECT seq, duration_ms FROM live_segments WHERE stream_id = $1 ORDER BY seq DESC LIMIT $2",
     )
@@ -247,10 +252,12 @@ pub async fn all_segment_keys(db: &PgPool, stream: Uuid) -> Result<Vec<String>, 
 
 /// `Some(status)` of a stream, `None` when missing.
 pub async fn status_of(db: &PgPool, id: Uuid) -> Result<Option<(String, Uuid)>, AppError> {
-    Ok(sqlx::query_as("SELECT status, owner_id FROM live_streams WHERE id = $1")
-        .bind(id)
-        .fetch_optional(db)
-        .await?)
+    Ok(
+        sqlx::query_as("SELECT status, owner_id FROM live_streams WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+    )
 }
 
 pub async fn heartbeat(db: &PgPool, stream: Uuid, viewer: Uuid) -> Result<i64, AppError> {
@@ -328,10 +335,12 @@ pub async fn insert_message(
     .bind(body)
     .fetch_one(db)
     .await?;
-    Ok(sqlx::query_as::<_, ChatRow>(&format!("{SELECT_CHAT} WHERE m.id = $1"))
-        .bind(id)
-        .fetch_one(db)
-        .await?)
+    Ok(
+        sqlx::query_as::<_, ChatRow>(&format!("{SELECT_CHAT} WHERE m.id = $1"))
+            .bind(id)
+            .fetch_one(db)
+            .await?,
+    )
 }
 
 /// Visible messages after `after` (ascending), or the latest `limit` when
@@ -389,10 +398,12 @@ pub async fn delete_message(
 }
 
 pub async fn user_exists(db: &PgPool, id: Uuid) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
-        .bind(id)
-        .fetch_one(db)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
+            .bind(id)
+            .fetch_one(db)
+            .await?,
+    )
 }
 
 pub async fn mute(db: &PgPool, stream: Uuid, user: Uuid, by: Uuid) -> Result<(), AppError> {
@@ -409,7 +420,12 @@ pub async fn mute(db: &PgPool, stream: Uuid, user: Uuid, by: Uuid) -> Result<(),
 }
 
 /// Report a visible message; `false` when it is missing or deleted.
-pub async fn report(db: &PgPool, message: i64, reporter: Uuid, reason: &str) -> Result<bool, AppError> {
+pub async fn report(
+    db: &PgPool,
+    message: i64,
+    reporter: Uuid,
+    reason: &str,
+) -> Result<bool, AppError> {
     let visible: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM live_chat_messages WHERE id = $1 AND deleted_at IS NULL)",
     )

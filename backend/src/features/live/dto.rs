@@ -99,7 +99,9 @@ pub const CHAT_MAX_LIMIT: i64 = 100;
 
 impl ChatQuery {
     pub fn limit(&self) -> i64 {
-        self.limit.unwrap_or(CHAT_DEFAULT_LIMIT).clamp(1, CHAT_MAX_LIMIT)
+        self.limit
+            .unwrap_or(CHAT_DEFAULT_LIMIT)
+            .clamp(1, CHAT_MAX_LIMIT)
     }
 
     /// The last message id the client has seen.

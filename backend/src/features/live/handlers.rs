@@ -122,11 +122,7 @@ pub async fn list_chat(
         return Err(AppError::NotFound("live stream"));
     }
     let rows = repo::messages(state.db(), id, after, query.limit()).await?;
-    let next_cursor = rows
-        .last()
-        .map(|m| m.id)
-        .or(after)
-        .map(|n| n.to_string());
+    let next_cursor = rows.last().map(|m| m.id).or(after).map(|n| n.to_string());
     Ok(Json(ChatPage {
         items: rows.into_iter().map(ChatMessageDto::from).collect(),
         next_cursor,

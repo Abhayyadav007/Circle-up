@@ -80,20 +80,31 @@ mod tests {
 
     #[test]
     fn next_seq_is_accepted() {
-        assert_eq!(segment_decision(None, 0, None, "h"), SegmentDecision::Accept);
-        assert_eq!(segment_decision(Some(3), 4, None, "h"), SegmentDecision::Accept);
+        assert_eq!(
+            segment_decision(None, 0, None, "h"),
+            SegmentDecision::Accept
+        );
+        assert_eq!(
+            segment_decision(Some(3), 4, None, "h"),
+            SegmentDecision::Accept
+        );
     }
 
     #[test]
     fn replay_with_same_bytes_is_idempotent() {
-        assert_eq!(segment_decision(Some(3), 2, Some("h"), "h"), SegmentDecision::AlreadyStored);
+        assert_eq!(
+            segment_decision(Some(3), 2, Some("h"), "h"),
+            SegmentDecision::AlreadyStored
+        );
     }
 
     #[test]
     fn replay_with_different_bytes_conflicts() {
         assert_eq!(
             segment_decision(Some(3), 2, Some("old"), "new"),
-            SegmentDecision::Conflict("segment 2 was already uploaded with different content".into())
+            SegmentDecision::Conflict(
+                "segment 2 was already uploaded with different content".into()
+            )
         );
     }
 
@@ -119,7 +130,10 @@ mod tests {
         assert_eq!(validate_title("🎥 live").unwrap(), "🎥 live");
         assert!(validate_title("   ").is_err());
         assert!(validate_title(&"a".repeat(101)).is_err());
-        assert!(validate_title(&"é".repeat(100)).is_ok(), "counts characters, not bytes");
+        assert!(
+            validate_title(&"é".repeat(100)).is_ok(),
+            "counts characters, not bytes"
+        );
         assert!(validate_title("bad\u{0000}title").is_err());
     }
 
@@ -131,7 +145,10 @@ mod tests {
         assert!(validate_chat(&"x".repeat(501)).is_err());
         assert!(validate_chat(&"字".repeat(500)).is_ok());
         assert!(validate_chat("ding\u{0007}").is_err());
-        assert!(validate_chat("line one\nline two").is_ok(), "newlines are fine");
+        assert!(
+            validate_chat("line one\nline two").is_ok(),
+            "newlines are fine"
+        );
     }
 
     #[test]

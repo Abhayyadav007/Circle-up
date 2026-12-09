@@ -35,6 +35,8 @@ use std::sync::Arc;
 use circleup_backend::core::auth::password;
 use circleup_backend::core::storage::local::LocalStorage;
 use circleup_backend::core::storage::StorageService;
+use circleup_backend::features::live::converter::{FfmpegLiveConverter, LiveConverter};
+use circleup_backend::features::live::playlist::{live_playlist, segment_file, PlaylistSegment};
 use circleup_backend::features::pods::validate as pods_validate;
 use circleup_backend::features::posts::variants;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
@@ -259,6 +261,14 @@ async fn reset(db: &PgPool, storage: &dyn StorageService) -> anyhow::Result<u64>
     for id in &users {
         storage.delete_prefix(&format!("videos/{id}/")).await?;
         storage.delete_prefix(&format!("posts/{id}/")).await?;
+    }
+    let streams: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM live_streams WHERE owner_id = ANY($1)")
+            .bind(&users)
+            .fetch_all(db)
+            .await?;
+    for id in &streams {
+        storage.delete_prefix(&format!("live/{id}/")).await?;
     }
     let deleted = sqlx::query("DELETE FROM users WHERE email LIKE $1")
         .bind(catalog::mock_email_like())
@@ -525,10 +535,12 @@ async fn seed(
     }
 
     let pods = seed_pods(db, &everyone, &mut rng).await?;
+    let (streams, chat) =
+        seed_live(db, storage.as_ref(), media, ffprobe, &creators, &everyone).await?;
 
     Ok(format!(
         "{} users, {} posts, {}/{} videos ready, {follows} follows, {likes} likes, \
-         {comments} comments, {views} views, {pods}",
+         {comments} comments, {views} views, {pods}, {streams} live streams, {chat} live chat messages",
         everyone.len(),
         posts.len(),
         ready,
@@ -692,6 +704,122 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
     Ok(format!(
         "{pods} pods, {messages} pod messages, {reactions} reactions"
     ))
+}
+
+/// Live slice: one past (ended) stream per creator with its chat history, and
+/// one stream that is live right now for the first creator, with three real
+/// chunks so it plays. It drops out of "live now" a minute after seeding
+/// (no new chunks), like a phone that stopped streaming.
+async fn seed_live(
+    db: &PgPool,
+    storage: &dyn StorageService,
+    media: &MockMedia,
+    ffprobe: &str,
+    creators: &[Uuid],
+    everyone: &[Uuid],
+) -> anyhow::Result<(usize, usize)> {
+    let mut streams = 0;
+    let mut messages = 0;
+    for (ci, creator) in creators.iter().enumerate() {
+        let started = 3 + ci as i32;
+        let stream: Uuid = sqlx::query_scalar(
+            "INSERT INTO live_streams (owner_id, title, status, started_at, ended_at)
+             VALUES ($1, $2, 'ended', now() - make_interval(days => $3),
+                     now() - make_interval(days => $3) + interval '25 minutes')
+             RETURNING id",
+        )
+        .bind(creator)
+        .bind(catalog::pick(&catalog::LIVE_TITLES, ci))
+        .bind(started)
+        .fetch_one(db)
+        .await?;
+        streams += 1;
+        messages += seed_chat(db, stream, everyone, ci, &format!("{started} days")).await?;
+    }
+
+    let Some(host) = creators.first() else {
+        return Ok((streams, messages));
+    };
+    let stream: Uuid = sqlx::query_scalar(
+        "INSERT INTO live_streams (owner_id, title) VALUES ($1, $2) RETURNING id",
+    )
+    .bind(host)
+    .bind(catalog::pick(&catalog::LIVE_TITLES, creators.len()))
+    .fetch_one(db)
+    .await?;
+    streams += 1;
+
+    let converter = FfmpegLiveConverter::new(media.ffmpeg(), ffprobe);
+    let dir = std::env::temp_dir().join(format!("circleup-seed-live-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir)?;
+    let mut window = Vec::new();
+    for seq in 0..3 {
+        let chunk = media.path(Asset::LongVideo { variant: seq as u8 })?;
+        let out = dir.join(format!("{seq}.ts"));
+        let duration_ms = converter.to_segment(&chunk, &out).await?;
+        let key = format!("live/{stream}/{}", segment_file(seq));
+        storage
+            .upload(&key, "video/mp2t", std::fs::read(&out)?)
+            .await?;
+        sqlx::query(
+            "INSERT INTO live_segments (stream_id, seq, key, duration_ms, sha256)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(stream)
+        .bind(seq)
+        .bind(&key)
+        .bind(duration_ms)
+        .bind(format!("seed-{seq}"))
+        .execute(db)
+        .await?;
+        window.push(PlaylistSegment { seq, duration_ms });
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    sqlx::query("UPDATE live_streams SET last_seq = 2, last_segment_at = now() WHERE id = $1")
+        .bind(stream)
+        .execute(db)
+        .await?;
+    storage
+        .upload(
+            &format!("live/{stream}/index.m3u8"),
+            "application/vnd.apple.mpegurl",
+            live_playlist(&window, false).into_bytes(),
+        )
+        .await?;
+    messages += seed_chat(db, stream, everyone, creators.len(), "0 days").await?;
+    for viewer in everyone.iter().skip(1).take(3) {
+        sqlx::query("INSERT INTO live_viewers (stream_id, viewer_id) VALUES ($1, $2)")
+            .bind(stream)
+            .bind(viewer)
+            .execute(db)
+            .await?;
+    }
+    Ok((streams, messages))
+}
+
+/// A few chat lines from different people, a minute apart, `ago` in the past.
+async fn seed_chat(
+    db: &PgPool,
+    stream: Uuid,
+    everyone: &[Uuid],
+    salt: usize,
+    ago: &str,
+) -> anyhow::Result<usize> {
+    let n = 4 + salt % 3;
+    for i in 0..n {
+        sqlx::query(
+            "INSERT INTO live_chat_messages (stream_id, author_id, body, created_at)
+             VALUES ($1, $2, $3, now() - $4::interval + make_interval(mins => $5))",
+        )
+        .bind(stream)
+        .bind(everyone[(salt + i) % everyone.len()])
+        .bind(catalog::pick(&catalog::LIVE_CHAT, salt + i))
+        .bind(ago)
+        .bind(i as i32)
+        .execute(db)
+        .await?;
+    }
+    Ok(n)
 }
 
 #[cfg(test)]

@@ -50,6 +50,18 @@ fn titles_fit_the_api_limits() {
     for c in catalog::COMMENTS.iter().chain(&catalog::REPLIES) {
         assert!(!c.trim().is_empty() && c.chars().count() <= 1000, "{c}");
     }
+    for t in catalog::LIVE_TITLES {
+        assert!(
+            circleup_backend::features::live::rules::validate_title(t).is_ok(),
+            "{t}"
+        );
+    }
+    for c in catalog::LIVE_CHAT {
+        assert!(
+            circleup_backend::features::live::rules::validate_chat(c).is_ok(),
+            "{c}"
+        );
+    }
 }
 
 #[test]

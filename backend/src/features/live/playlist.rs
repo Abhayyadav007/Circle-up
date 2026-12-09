@@ -50,7 +50,10 @@ mod tests {
     use super::*;
 
     fn seg(seq: i32, ms: i32) -> PlaylistSegment {
-        PlaylistSegment { seq, duration_ms: ms }
+        PlaylistSegment {
+            seq,
+            duration_ms: ms,
+        }
     }
 
     #[test]
@@ -82,7 +85,10 @@ mod tests {
         assert!(!text.contains("seg_00003.ts") && text.contains("seg_00004.ts"));
         assert_eq!(text.matches("#EXTINF").count(), WINDOW);
         // The first listed segment (4) still carries its own discontinuity.
-        assert!(text.contains("#EXT-X-DISCONTINUITY\n#EXTINF:4.000,\nseg_00004.ts"), "{text}");
+        assert!(
+            text.contains("#EXT-X-DISCONTINUITY\n#EXTINF:4.000,\nseg_00004.ts"),
+            "{text}"
+        );
     }
 
     #[test]
