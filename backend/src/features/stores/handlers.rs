@@ -13,6 +13,9 @@ use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
 use crate::core::storage::{build_key, PresignedUpload};
 
+use crate::features::posts::dto::ImageVariants;
+use crate::features::posts::variants::{self, variant_keys};
+
 use super::dto::{
     CreateProductRequest, CreateStoreRequest, ProductDto, ProductImage, ProductStore, StoreDto,
     StoreOwner, UpdateProductRequest, UpdateStoreRequest, UploadRequest,
@@ -182,6 +185,7 @@ pub async fn create_product(
         },
     )
     .await?;
+    let row = with_variants(&state, row).await?;
     Ok((StatusCode::CREATED, Json(product_view(&state, row))))
 }
 
@@ -264,6 +268,7 @@ pub async fn update_product(
         },
     )
     .await?;
+    let row = with_variants(&state, row).await?;
     Ok(Json(product_view(&state, row)))
 }
 
@@ -277,6 +282,39 @@ pub async fn delete_product(
     } else {
         Err(AppError::NotFound("product"))
     }
+}
+
+/// Best-effort: render variants for images that lack them and record which
+/// originals have them. Failures (e.g. a key never uploaded) only log; the
+/// product keeps working with its original images.
+async fn with_variants(state: &AppState, row: ProductRow) -> Result<ProductRow, AppError> {
+    let missing: Vec<&String> = row
+        .image_keys
+        .iter()
+        .filter(|k| !row.variant_ready.contains(k))
+        .collect();
+    if missing.is_empty() && row.variant_ready.iter().all(|k| row.image_keys.contains(k)) {
+        return Ok(row);
+    }
+    let mut ready: Vec<String> = row
+        .variant_ready
+        .iter()
+        .filter(|k| row.image_keys.contains(k))
+        .cloned()
+        .collect();
+    for key in missing {
+        match variants::generate(state.storage().as_ref(), key).await {
+            Ok(_) => ready.push(key.clone()),
+            Err(err) => {
+                tracing::warn!(product_id = %row.id, %key, %err, "product image variants not generated")
+            }
+        }
+    }
+    repo::set_variant_ready(state.db(), row.id, &ready).await?;
+    Ok(ProductRow {
+        variant_ready: ready,
+        ..row
+    })
 }
 
 // -------------------------------------------------------------- mapping --
@@ -333,10 +371,19 @@ pub(crate) fn product_view(state: &AppState, row: ProductRow) -> ProductDto {
         images: row
             .image_keys
             .into_iter()
-            .map(|key| ProductImage {
-                image_url: storage.get_url(&key),
-                key,
-                image_variants: None,
+            .map(|key| {
+                let image_variants = row.variant_ready.contains(&key).then(|| {
+                    let v = variant_keys(&key);
+                    ImageVariants {
+                        thumb_url: storage.get_url(&v.thumb),
+                        medium_url: storage.get_url(&v.medium),
+                    }
+                });
+                ProductImage {
+                    image_url: storage.get_url(&key),
+                    key,
+                    image_variants,
+                }
             })
             .collect(),
         external_url: row.external_url,

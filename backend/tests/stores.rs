@@ -442,3 +442,60 @@ async fn concurrent_store_creates_cannot_exceed_the_cap() {
     assert_eq!(total, 10);
     std::sync::Arc::try_unwrap(e).ok().unwrap().finish().await;
 }
+
+#[tokio::test]
+async fn product_images_get_thumb_and_medium_variants() {
+    let e = env().await;
+    let owner = e.signup(&E2e::username("img")).await;
+    let store = id_of(&create_store(&e, &owner, "Prints").await);
+
+    let asset = common::media::Asset::PostImage { variant: 1 };
+    let (status, up) = e
+        .post(
+            "/api/v1/stores/uploads",
+            owner.auth(),
+            json!({ "content_type": "image/jpeg" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let key = up["key"].as_str().unwrap().to_string();
+    let res = e
+        .raw(
+            axum::http::Method::PUT,
+            &E2e::media_path(up["url"].as_str().unwrap()),
+            None,
+            Some("image/jpeg"),
+            e.media.bytes(asset).unwrap(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    let never_uploaded = format!("stores/{}/missing.jpg", owner.id);
+
+    let (status, p) = e
+        .post(
+            &format!("/api/v1/stores/{store}/products"),
+            owner.auth(),
+            json!({
+                "title": "Poster",
+                "price_minor": 9_900,
+                "external_url": "https://shop.example.test/poster",
+                "image_keys": [key, never_uploaded],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{p}");
+    let v = &p["images"][0]["image_variants"];
+    assert!(
+        v["thumb_url"].as_str().unwrap().ends_with("_thumb.jpg"),
+        "{p}"
+    );
+    assert!(
+        v["medium_url"].as_str().unwrap().ends_with("_medium.jpg"),
+        "{p}"
+    );
+    let thumb = e.fetch_media(v["thumb_url"].as_str().unwrap()).await;
+    assert_eq!(thumb.status, StatusCode::OK);
+    // A key that was never uploaded still saves; it just has no variants.
+    assert_eq!(p["images"][1]["image_variants"], Value::Null);
+    e.finish().await;
+}

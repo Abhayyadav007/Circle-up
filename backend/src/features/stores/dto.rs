@@ -5,6 +5,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::features::posts::dto::ImageVariants;
+
 #[derive(Debug, Deserialize)]
 pub struct UploadRequest {
     pub content_type: String,
@@ -105,8 +107,8 @@ pub struct UpdateProductRequest {
 pub struct ProductImage {
     pub key: String,
     pub image_url: String,
-    /// Resized renditions; `null` until the backend produces variants.
-    pub image_variants: Option<serde_json::Value>,
+    /// Thumb/medium JPEGs, or `null` (generation failed or pending).
+    pub image_variants: Option<ImageVariants>,
 }
 
 #[derive(Debug, Serialize)]

@@ -234,6 +234,8 @@ pub struct ProductRow {
     pub price_minor: i64,
     pub currency: String,
     pub image_keys: Vec<String>,
+    /// Originals in `image_keys` whose variants exist.
+    pub variant_ready: Vec<String>,
     pub external_url: String,
     pub stock: Option<i32>,
     pub active: bool,
@@ -253,7 +255,7 @@ impl ProductRow {
 pub const SELECT_PRODUCT: &str = r#"
     SELECT pr.id, pr.store_id, s.name AS store_name, s.logo_key AS store_logo_key,
            s.owner_id AS store_owner_id, pr.title, pr.description, pr.price_minor,
-           pr.currency, pr.image_keys, pr.external_url, pr.stock, pr.active, pr.created_at
+           pr.currency, pr.image_keys, pr.variant_ready, pr.external_url, pr.stock, pr.active, pr.created_at
       FROM products pr
       JOIN stores s ON s.id = pr.store_id
 "#;
@@ -423,4 +425,19 @@ pub async fn delete_product(db: &PgPool, owner: Uuid, id: Uuid) -> Result<bool, 
     .await?
     .rows_affected();
     Ok(affected > 0)
+}
+
+/// Record which originals of a product have variants, keeping only keys the
+/// product still uses.
+pub async fn set_variant_ready(db: &PgPool, id: Uuid, ready: &[String]) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE products
+            SET variant_ready = ARRAY(SELECT k FROM unnest($2::text[]) k WHERE k = ANY(image_keys))
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ready)
+    .execute(db)
+    .await?;
+    Ok(())
 }
