@@ -20,6 +20,7 @@ pub mod follows;
 pub mod likes;
 pub mod pods;
 pub mod posts;
+pub mod product_tags;
 pub mod profiles;
 pub mod search;
 pub mod stores;
