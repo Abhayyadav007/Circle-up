@@ -60,3 +60,6 @@ subscribe/unsubscribe when switching channels; invalid invite code; joining twic
 
 ## Contract
 Reconciled with partner doc in section "Reconciliation" appended below once it exists.
+
+## Reconciliation with backend (dto.rs / events.rs)
+Re-read at commit a36e7fc of pods-be. Adopted: `deleted: bool` (not `deleted_at`), `pod_id`, `mentions[]`, `reply_to: {id, author_username, body_preview, deleted}`, `owner_id`, reaction PUT/DELETE return `{message_id, reactions}` (the caller's `me` included), `Ban.banned_by`. A reply's parent is resolved from the loaded list first, else the embedded preview. Local tombstones do not touch `updated_at` (server timestamp drives `since`).

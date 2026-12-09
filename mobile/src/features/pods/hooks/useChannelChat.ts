@@ -10,6 +10,7 @@ import {
   markPending,
   mergeMessages,
   removeLocal,
+  setReactions,
   sinceCursor,
   type ChatMessage,
 } from "../chat/messageList";
@@ -200,7 +201,7 @@ export function useChannelChat({
           if (f.type === "message.created") scheduleRead();
           return;
         case "message.deleted":
-          if (f.channel_id === cid) update((prev) => applyDeleted(prev, f.message_id, new Date().toISOString()));
+          if (f.channel_id === cid) update((prev) => applyDeleted(prev, f.message_id));
           return;
         case "reaction.updated":
           if (f.channel_id === cid) update((prev) => applyReactionCounts(prev, f.message_id, f.reactions));
@@ -283,7 +284,7 @@ export function useChannelChat({
       if (!m) return;
       setSendError(null);
       update((prev) => markPending(prev, nonce));
-      await deliver(nonce, m.body, m.reply_to_id);
+      await deliver(nonce, m.body, m.reply_to?.id ?? null);
     },
     [deliver, update],
   );
@@ -322,7 +323,7 @@ export function useChannelChat({
     (id: string) =>
       run(async () => {
         await podsApi.deleteMessage(id);
-        update((prev) => applyDeleted(prev, id, new Date().toISOString()));
+        update((prev) => applyDeleted(prev, id));
       }),
     [run, update],
   );
@@ -331,9 +332,10 @@ export function useChannelChat({
     (id: string, emoji: string) =>
       run(async () => {
         const mine = messagesRef.current.find((m) => m.id === id)?.reactions.find((r) => r.emoji === emoji)?.me;
-        merge(mine ? await podsApi.unreact(id, emoji) : await podsApi.react(id, emoji));
+        const res = mine ? await podsApi.unreact(id, emoji) : await podsApi.react(id, emoji);
+        update((prev) => setReactions(prev, id, res.reactions));
       }),
-    [merge, run],
+    [run, update],
   );
 
   return {

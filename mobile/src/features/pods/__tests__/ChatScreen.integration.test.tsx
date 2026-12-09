@@ -157,8 +157,8 @@ describe("<ChatScreen /> (HTTP + socket mocked)", () => {
 
   it("reacts_from_the_actions_sheet_and_toggles_from_the_chip", async () => {
     const e = encodeURIComponent("🔥");
-    http.on("PUT", `/pods/messages/m2/reactions/${e}`, msg(2, { reactions: [{ emoji: "🔥", count: 1, me: true }], updated_at: "2026-12-10T10:10:00Z" }));
-    http.on("DELETE", `/pods/messages/m2/reactions/${e}`, msg(2, { reactions: [], updated_at: "2026-12-10T10:11:00Z" }));
+    http.on("PUT", `/pods/messages/m2/reactions/${e}`, { message_id: "m2", reactions: [{ emoji: "🔥", count: 1, me: true }] });
+    http.on("DELETE", `/pods/messages/m2/reactions/${e}`, { message_id: "m2", reactions: [] });
     renderChat();
     await openActions("msg 2");
     fireEvent.press(screen.getByLabelText("React 🔥"));
@@ -256,7 +256,7 @@ describe("<ChatScreen /> (HTTP + socket mocked)", () => {
   });
 
   it("replies_resolve_their_target_from_loaded_messages", async () => {
-    http.on("GET", "/pods/channels/c1/messages", { items: [msg(2, { reply_to_id: "m1" }), msg(1, { body: "the original" })], next_cursor: null });
+    http.on("GET", "/pods/channels/c1/messages", { items: [msg(2, { reply_to: { id: "m1", author_username: "bob", body_preview: "the original", deleted: false } }), msg(1, { body: "the original" })], next_cursor: null });
     renderChat();
     const original = await screen.findAllByText("the original");
     expect(original.length).toBe(2); // the message itself + the reply preview

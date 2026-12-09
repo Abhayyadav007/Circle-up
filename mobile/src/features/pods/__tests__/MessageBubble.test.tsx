@@ -35,7 +35,7 @@ describe("<MessageBubble />", () => {
   it("renders_a_tombstone_for_deleted_messages_without_the_body_or_reactions", () => {
     render(
       <MessageBubble
-        message={base({ body: "", deleted_at: "2026-12-10T11:00:00Z", reactions: [{ emoji: "👍", count: 1, me: false }] })}
+        message={base({ body: "", deleted: true, reactions: [{ emoji: "👍", count: 1, me: false }] })}
         reply={null}
         {...handlers}
       />,
@@ -53,8 +53,8 @@ describe("<MessageBubble />", () => {
     const onOpenReply = jest.fn();
     render(
       <MessageBubble
-        message={base({ reply_to_id: "m0" })}
-        reply={{ id: "m0", author: makePodUser({ username: "ada", display_name: "Ada" }), body: "original text", deleted: false }}
+        message={base({ reply_to: { id: "m0", author_username: "ada", body_preview: "original text", deleted: false } })}
+        reply={{ id: "m0", authorName: "Ada", body: "original text", deleted: false }}
         {...handlers}
         onOpenReply={onOpenReply}
       />,
@@ -64,13 +64,15 @@ describe("<MessageBubble />", () => {
     expect(onOpenReply).toHaveBeenCalledWith("m0");
   });
 
-  it("says_so_when_the_replied_to_message_was_deleted_or_is_unavailable", () => {
-    const { rerender } = render(
-      <MessageBubble message={base({ reply_to_id: "m0" })} reply={{ id: "m0", author: null, body: "", deleted: true }} {...handlers} />,
+  it("says_so_when_the_replied_to_message_was_deleted", () => {
+    render(
+      <MessageBubble
+        message={base({ reply_to: { id: "m0", author_username: null, body_preview: "", deleted: true } })}
+        reply={{ id: "m0", authorName: null, body: "", deleted: true }}
+        {...handlers}
+      />,
     );
     expect(screen.getByText("Original message was deleted")).toBeTruthy();
-    rerender(<MessageBubble message={base({ reply_to_id: "m0" })} reply={{ id: "m0", author: null, body: "", deleted: false, unknown: true }} {...handlers} />);
-    expect(screen.getByText("Original message unavailable")).toBeTruthy();
   });
 
   it("renders_reaction_chips_and_toggles_on_tap", () => {

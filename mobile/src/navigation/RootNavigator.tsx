@@ -15,6 +15,13 @@ import { CustomizationScreen } from "@/features/studio/screens/CustomizationScre
 import { DashboardScreen } from "@/features/studio/screens/DashboardScreen";
 import { PlaceholderScreen } from "@/features/studio/screens/PlaceholderScreen";
 import { SettingsScreen } from "@/features/studio/screens/SettingsScreen";
+import { ChatScreen } from "@/features/pods/screens/ChatScreen";
+import { CreatePodScreen } from "@/features/pods/screens/CreatePodScreen";
+import { JoinPodScreen } from "@/features/pods/screens/JoinPodScreen";
+import { MembersScreen } from "@/features/pods/screens/MembersScreen";
+import { PodScreen } from "@/features/pods/screens/PodScreen";
+import { SettingsScreen as PodSettingsScreen } from "@/features/pods/screens/SettingsScreen";
+import { PodsRealtimeProvider } from "@/features/pods/realtime/PodsRealtimeProvider";
 import { ReelsScreen } from "@/features/reels/screens/ReelsScreen";
 import { WatchScreen } from "@/features/videos/screens/WatchScreen";
 import { ProfileScreen } from "@/features/profile/screens/ProfileScreen";
@@ -40,6 +47,7 @@ export function RootNavigator() {
 
   return (
     <NavigationContainer>
+      <PodsRealtimeProvider>
       <Stack.Navigator screenOptions={{ headerTintColor: colors.textPrimary }}>
         {isAuthenticated ? (
           <>
@@ -55,6 +63,12 @@ export function RootNavigator() {
               options={{ headerShown: false, animation: "slide_from_bottom" }}
             />
             <Stack.Screen name="Watch" component={WatchScreen} options={{ title: "" }} />
+            <Stack.Screen name="PodCreate" component={CreatePodScreen} options={{ title: "New pod" }} />
+            <Stack.Screen name="PodJoin" component={JoinPodScreen} options={{ title: "Join a pod" }} />
+            <Stack.Screen name="Pod" component={PodScreen} options={{ title: "Pod" }} />
+            <Stack.Screen name="PodChat" component={ChatScreen} options={{ title: "" }} />
+            <Stack.Screen name="PodMembers" component={MembersScreen} options={{ title: "Members" }} />
+            <Stack.Screen name="PodSettings" component={PodSettingsScreen} options={{ title: "Pod settings" }} />
             <Stack.Screen
               name="UserProfile"
               component={ProfileScreen}
@@ -86,6 +100,7 @@ export function RootNavigator() {
           </>
         )}
       </Stack.Navigator>
+      </PodsRealtimeProvider>
     </NavigationContainer>
   );
 }

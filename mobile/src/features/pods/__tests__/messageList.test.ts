@@ -39,9 +39,9 @@ describe("mergeMessages", () => {
     expect(mergeMessages([edited], [m(1)])[0]?.body).toBe("edited");
   });
   it("a_tombstone_beats_an_older_live_copy", () => {
-    const dead = m(1, { body: "", deleted_at: "2026-12-10T10:06:00Z", updated_at: "2026-12-10T10:06:00Z" });
+    const dead = m(1, { body: "", deleted: true, updated_at: "2026-12-10T10:06:00Z" });
     const out = mergeMessages([m(1)], [dead]);
-    expect(at(out, 0).deleted_at).not.toBeNull();
+    expect(at(out, 0).deleted).toBe(true);
   });
   it("replaces_the_optimistic_copy_with_the_server_message_by_nonce", () => {
     const pending = addOptimistic([], { nonce: "n1", body: "hi", channelId: "c1", author: makePodUser(), now: "2026-12-10T10:00:09Z" });
@@ -64,7 +64,7 @@ describe("optimistic sending", () => {
   it("appends_a_pending_local_message_carrying_the_nonce_and_reply", () => {
     const out = base();
     const local = at(out, -1);
-    expect(local).toMatchObject({ id: "local:n1", client_nonce: "n1", body: "yo", reply_to_id: "m1", pending: true });
+    expect(local).toMatchObject({ id: "local:n1", client_nonce: "n1", body: "yo", reply_to: expect.objectContaining({ id: "m1" }), pending: true });
     expect(isLocal(local)).toBe(true);
   });
   it("markFailed_flags_it_for_retry_and_stops_pending", () => {
@@ -82,12 +82,17 @@ describe("optimistic sending", () => {
 });
 
 describe("applyDeleted", () => {
-  it("clears_the_body_and_sets_deleted_at", () => {
-    const out = applyDeleted([m(1)], "m1", "2026-12-10T11:00:00Z");
-    expect(at(out, 0)).toMatchObject({ body: "", deleted_at: "2026-12-10T11:00:00Z" });
+  it("clears_the_body_and_marks_it_deleted_without_touching_updated_at", () => {
+    const out = applyDeleted([m(1)], "m1");
+    expect(at(out, 0)).toMatchObject({ body: "", deleted: true, updated_at: m(1).updated_at });
   });
   it("ignores_unknown_ids", () => {
-    expect(applyDeleted([m(1)], "zzz", "2026-12-10T11:00:00Z")).toEqual([m(1)]);
+    expect(applyDeleted([m(1)], "zzz")).toEqual([m(1)]);
+  });
+  it("a_later_server_tombstone_still_replaces_the_local_one", () => {
+    const local = applyDeleted([m(1)], "m1");
+    const server = m(1, { body: "", deleted: true, updated_at: "2026-12-10T10:30:00Z" });
+    expect(at(mergeMessages(local, [server]), 0).updated_at).toBe("2026-12-10T10:30:00Z");
   });
 });
 
@@ -106,22 +111,24 @@ describe("applyReactionCounts", () => {
 });
 
 describe("resolveReply", () => {
+  const ref = (over = {}) => ({ id: "m1", author_username: "ada", body_preview: "orig", deleted: false, ...over });
+
   it("uses_the_embedded_preview_when_the_target_is_not_loaded", () => {
-    const msg = m(2, { reply_to_id: "m1", reply_to: { id: "m1", author: makePodUser(), body: "orig", deleted_at: null } });
-    expect(resolveReply([msg], msg)).toMatchObject({ body: "orig", deleted: false });
+    const msg = m(2, { reply_to: ref() });
+    expect(resolveReply([msg], msg)).toEqual({ id: "m1", authorName: "ada", body: "orig", deleted: false });
   });
-  it("falls_back_to_the_loaded_message", () => {
-    const msg = m(2, { reply_to_id: "m1" });
-    expect(resolveReply([m(1), msg], msg)).toMatchObject({ body: "msg 1", deleted: false });
+  it("prefers_the_loaded_message_so_edits_and_deletes_show_live", () => {
+    const msg = m(2, { reply_to: ref() });
+    expect(resolveReply([m(1, { body: "edited since" }), msg], msg)).toMatchObject({ body: "edited since", authorName: "Bob", deleted: false });
   });
-  it("marks_deleted_targets", () => {
-    const dead = m(1, { body: "", deleted_at: "2026-12-10T11:00:00Z" });
-    const msg = m(2, { reply_to_id: "m1" });
-    expect(resolveReply([dead, msg], msg)).toMatchObject({ deleted: true });
+  it("marks_a_target_deleted_when_loaded_or_flagged_by_the_server", () => {
+    const msg = m(2, { reply_to: ref() });
+    expect(resolveReply([m(1, { body: "", deleted: true }), msg], msg)).toMatchObject({ deleted: true, body: "" });
+    const flagged = m(2, { reply_to: ref({ deleted: true, body_preview: "" }) });
+    expect(resolveReply([flagged], flagged)).toMatchObject({ deleted: true });
   });
-  it("is_null_without_a_reply_and_unknown_when_target_not_loaded", () => {
+  it("is_null_for_a_message_that_is_not_a_reply", () => {
     expect(resolveReply([m(1)], m(1))).toBeNull();
-    expect(resolveReply([], m(2, { reply_to_id: "gone" }))).toMatchObject({ unknown: true });
   });
 });
 

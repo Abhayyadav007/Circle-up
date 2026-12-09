@@ -152,7 +152,7 @@ describe("useChannelChat: realtime", () => {
     push({ type: "reaction.updated", channel_id: "c1", message_id: "m3", reactions: [{ emoji: "🔥", count: 2 }] });
     const byId = Object.fromEntries(result.current.messages.map((m) => [m.id, m]));
     expect(byId.m2?.body).toBe("edited");
-    expect(byId.m1?.deleted_at).not.toBeNull();
+    expect(byId.m1?.deleted).toBe(true);
     expect(byId.m1?.body).toBe("");
     expect(byId.m3?.reactions).toEqual([{ emoji: "🔥", count: 2, me: false }]);
   });
@@ -195,7 +195,7 @@ describe("useChannelChat: reconnect and catch-up", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     await openSocket();
     http.on("GET", "/pods/channels/c1/changes", {
-      items: [msg(4), msg(2, { body: "", deleted_at: "2026-12-10T10:07:00Z", updated_at: "2026-12-10T10:07:00Z" })],
+      items: [msg(4), msg(2, { body: "", deleted: true, updated_at: "2026-12-10T10:07:00Z" })],
       next_cursor: null,
     });
     const first = FakeWebSocket.last();
@@ -204,7 +204,7 @@ describe("useChannelChat: reconnect and catch-up", () => {
     act(() => FakeWebSocket.last().open());
 
     await waitFor(() => expect(ids(result)).toEqual(["m1", "m2", "m3", "m4"]));
-    expect(result.current.messages.find((m) => m.id === "m2")?.deleted_at).not.toBeNull();
+    expect(result.current.messages.find((m) => m.id === "m2")?.deleted).toBe(true);
     expect(FakeWebSocket.last().sentFrames()).toContainEqual({ type: "subscribe", channel_id: "c1" });
     expect(http.callsTo("GET", "/pods/channels/c1/changes")[0]?.params).toMatchObject({ since: "2026-12-10T10:00:03Z" });
   });
@@ -258,7 +258,7 @@ describe("useChannelChat: sending", () => {
       sending = result.current.send("hi there", "m1");
     });
     const local = result.current.messages.at(-1);
-    expect(local).toMatchObject({ body: "hi there", pending: true, reply_to_id: "m1" });
+    expect(local).toMatchObject({ body: "hi there", pending: true, reply_to: expect.objectContaining({ id: "m1" }) });
     expect(local?.id.startsWith("local:")).toBe(true);
 
     await act(async () => {
@@ -381,13 +381,13 @@ describe("useChannelChat: message actions", () => {
     await act(async () => {
       await result.current.remove("m2");
     });
-    expect(result.current.messages.find((m) => m.id === "m2")).toMatchObject({ body: "", deleted_at: expect.any(String) });
+    expect(result.current.messages.find((m) => m.id === "m2")).toMatchObject({ body: "", deleted: true });
   });
 
-  it("toggles_a_reaction_with_put_then_delete_using_the_server_copy_for_me", async () => {
+  it("toggles_a_reaction_with_put_then_delete_taking_the_servers_list_including_me", async () => {
     const e = encodeURIComponent("🔥");
-    http.on("PUT", `/pods/messages/m2/reactions/${e}`, msg(2, { reactions: [{ emoji: "🔥", count: 1, me: true }], updated_at: "2026-12-10T10:10:00Z" }));
-    http.on("DELETE", `/pods/messages/m2/reactions/${e}`, msg(2, { reactions: [], updated_at: "2026-12-10T10:11:00Z" }));
+    http.on("PUT", `/pods/messages/m2/reactions/${e}`, { message_id: "m2", reactions: [{ emoji: "🔥", count: 1, me: true }] });
+    http.on("DELETE", `/pods/messages/m2/reactions/${e}`, { message_id: "m2", reactions: [] });
     const { result } = setup();
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => {
@@ -409,7 +409,7 @@ describe("useChannelChat: message actions", () => {
       await result.current.remove("m2");
     });
     expect(result.current.actionError).toMatchObject({ status: 403 });
-    expect(result.current.messages.find((m) => m.id === "m2")?.deleted_at).toBeNull();
+    expect(result.current.messages.find((m) => m.id === "m2")?.deleted).toBe(false);
   });
 });
 

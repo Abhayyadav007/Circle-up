@@ -19,7 +19,7 @@ type Props = {
 const name = (u: { display_name: string | null; username: string }) => u.display_name ?? u.username;
 
 export function MessageBubble({ message: m, reply, onLongPress, onToggleReaction, onRetry, onDiscard, onOpenReply }: Props) {
-  const deleted = !!m.deleted_at;
+  const deleted = m.deleted;
   const nonce = m.client_nonce ?? "";
 
   return (
@@ -30,13 +30,11 @@ export function MessageBubble({ message: m, reply, onLongPress, onToggleReaction
 
         {reply ? (
           <Pressable onPress={() => onOpenReply(reply.id)} style={styles.reply}>
-            {reply.unknown ? (
-              <Text variant="caption" color="textSecondary">Original message unavailable</Text>
-            ) : reply.deleted ? (
+            {reply.deleted ? (
               <Text variant="caption" color="textSecondary">Original message was deleted</Text>
             ) : (
               <>
-                <Text variant="caption" color="textSecondary">{reply.author ? name(reply.author) : ""}</Text>
+                <Text variant="caption" color="textSecondary">{reply.authorName ?? ""}</Text>
                 <Text variant="caption" numberOfLines={1}>{reply.body}</Text>
               </>
             )}

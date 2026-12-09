@@ -88,10 +88,10 @@ describe("podsApi", () => {
 
   it("reacts_with_a_url_encoded_emoji", async () => {
     const e = encodeURIComponent("👍");
-    http.on("PUT", `/pods/messages/m1/reactions/${e}`, makeMessage());
-    http.on("DELETE", `/pods/messages/m1/reactions/${e}`, makeMessage());
-    await podsApi.react("m1", "👍");
-    await podsApi.unreact("m1", "👍");
+    http.on("PUT", `/pods/messages/m1/reactions/${e}`, { message_id: "m1", reactions: [{ emoji: "👍", count: 1, me: true }] });
+    http.on("DELETE", `/pods/messages/m1/reactions/${e}`, { message_id: "m1", reactions: [] });
+    expect((await podsApi.react("m1", "👍")).reactions).toHaveLength(1);
+    expect((await podsApi.unreact("m1", "👍")).reactions).toEqual([]);
     expect(http.callsTo("PUT", `/pods/messages/m1/reactions/${e}`)).toHaveLength(1);
     expect(http.callsTo("DELETE", `/pods/messages/m1/reactions/${e}`)).toHaveLength(1);
   });

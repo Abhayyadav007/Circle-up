@@ -11,6 +11,7 @@ import type {
   Pod,
   PodMessage,
   PodRole,
+  ReactionsResponse,
   UpdatePodInput,
 } from "./types";
 
@@ -69,7 +70,7 @@ export const podsApi = {
   edit: (messageId: string, body: string) => patch<PodMessage>(`/pods/messages/${messageId}`, { body }),
   deleteMessage: (messageId: string) => del(`/pods/messages/${messageId}`),
   react: (messageId: string, emoji: string) =>
-    apiClient.put<PodMessage>(`/pods/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`).then((r) => r.data),
+    apiClient.put<ReactionsResponse>(`/pods/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`).then((r) => r.data),
   unreact: (messageId: string, emoji: string) =>
-    del<PodMessage>(`/pods/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`),
+    del<ReactionsResponse>(`/pods/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`),
 };

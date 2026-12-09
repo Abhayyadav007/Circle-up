@@ -32,6 +32,7 @@ export type Pod = {
   description: string;
   icon_url: string | null;
   visibility: PodVisibility;
+  owner_id: string;
   member_count: number;
   is_member: boolean;
   /** Caller's role; null when not a member. */
@@ -58,28 +59,35 @@ export type Reaction = { emoji: string; count: number; me: boolean };
 /** Reaction as pushed over the socket: counts only (no per-viewer `me`). */
 export type ReactionCount = { emoji: string; count: number };
 
-export type ReplyPreview = {
+/** Parent of a reply as embedded in `MessageDto.reply_to` (first 100 chars; empty once deleted). */
+export type ReplyRef = {
   id: string;
-  author: PodUser | null;
-  body: string;
-  deleted_at: string | null;
+  author_username: string | null;
+  body_preview: string;
+  deleted: boolean;
 };
+
+export type Mention = { id: string; username: string };
 
 export type PodMessage = {
   id: string;
   channel_id: string;
+  pod_id: string;
   author: PodUser;
   /** Empty string once deleted (soft delete tombstone). */
   body: string;
-  reply_to_id: string | null;
-  reply_to?: ReplyPreview | null;
-  client_nonce: string | null;
+  reply_to: ReplyRef | null;
+  mentions: Mention[];
   reactions: Reaction[];
+  client_nonce: string | null;
   created_at: string;
   updated_at: string;
   edited_at: string | null;
-  deleted_at: string | null;
+  deleted: boolean;
 };
+
+/** Response of the reaction PUT/DELETE: the message's full reaction list (with the caller's `me`). */
+export type ReactionsResponse = { message_id?: string; reactions: Reaction[] };
 
 export type Member = {
   user: PodUser;
@@ -89,7 +97,7 @@ export type Member = {
   joined_at: string;
 };
 
-export type Ban = { user: PodUser; reason: string | null; created_at: string };
+export type Ban = { user: PodUser; reason: string | null; banned_by?: string | null; created_at: string };
 
 export type CreatePodInput = {
   name: string;

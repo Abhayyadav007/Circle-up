@@ -29,7 +29,7 @@ export function mergeMessages(existing: ChatMessage[], incoming: PodMessage[]): 
     if (msg.client_nonce) byId.delete(LOCAL + msg.client_nonce);
     const prev = byId.get(msg.id);
     if (prev) {
-      if (prev.deleted_at && !msg.deleted_at) continue; // a stale live copy must not resurrect a delete
+      if (prev.deleted && !msg.deleted) continue; // a stale live copy must not resurrect a delete
       if (t(msg.updated_at) < t(prev.updated_at)) continue; // stale
     }
     byId.set(msg.id, msg);
@@ -44,16 +44,18 @@ export function addOptimistic(
   const local: ChatMessage = {
     id: LOCAL + o.nonce,
     channel_id: o.channelId,
+    pod_id: "",
     author: o.author,
     body: o.body,
-    reply_to_id: o.replyToId ?? null,
-    reply_to: null,
+    // Only the id matters locally; resolveReply fills the preview from the loaded list.
+    reply_to: o.replyToId ? { id: o.replyToId, author_username: null, body_preview: "", deleted: false } : null,
+    mentions: [],
     client_nonce: o.nonce,
     reactions: [],
     created_at: o.now,
     updated_at: o.now,
     edited_at: null,
-    deleted_at: null,
+    deleted: false,
     pending: true,
   };
   return sortMessages([...list.filter((m) => m.id !== local.id), local]);
@@ -68,8 +70,13 @@ export const markPending = (list: ChatMessage[], nonce: string): ChatMessage[] =
 export const removeLocal = (list: ChatMessage[], nonce: string): ChatMessage[] =>
   list.filter((m) => m.id !== LOCAL + nonce);
 
-export const applyDeleted = (list: ChatMessage[], id: string, at: string): ChatMessage[] =>
-  list.map((m) => (m.id === id ? { ...m, body: "", deleted_at: at, updated_at: at } : m));
+/** Tombstone a message. `updated_at` is left alone: it must stay a server timestamp (it drives `since`). */
+export const applyDeleted = (list: ChatMessage[], id: string): ChatMessage[] =>
+  list.map((m) => (m.id === id ? { ...m, body: "", deleted: true } : m));
+
+/** Replace a message's reactions with the server's list (it carries the caller's `me`). */
+export const setReactions = (list: ChatMessage[], id: string, reactions: PodMessage["reactions"]): ChatMessage[] =>
+  list.map((m) => (m.id === id ? { ...m, reactions } : m));
 
 /** Socket reaction events carry counts only: keep my own `me` flag for emojis that remain. */
 export function applyReactionCounts(list: ChatMessage[], id: string, counts: ReactionCount[]): ChatMessage[] {
@@ -85,23 +92,20 @@ export function applyReactionCounts(list: ChatMessage[], id: string, counts: Rea
 
 export type ResolvedReply = {
   id: string;
-  author: PodUser | null;
+  authorName: string | null;
   body: string;
   deleted: boolean;
-  /** The target is not loaded and no preview was sent. */
-  unknown?: boolean;
 };
 
+const nameOf = (u: PodUser) => u.display_name ?? u.username;
+
+/** What a reply bubble shows for its parent: the loaded message if we have it (live), else the server preview. */
 export function resolveReply(list: ChatMessage[], msg: PodMessage): ResolvedReply | null {
-  if (!msg.reply_to_id) return null;
-  const loaded = list.find((m) => m.id === msg.reply_to_id);
-  if (loaded) {
-    return { id: loaded.id, author: loaded.author, body: loaded.body, deleted: !!loaded.deleted_at };
-  }
-  if (msg.reply_to) {
-    return { id: msg.reply_to.id, author: msg.reply_to.author, body: msg.reply_to.body, deleted: !!msg.reply_to.deleted_at };
-  }
-  return { id: msg.reply_to_id, author: null, body: "", deleted: false, unknown: true };
+  const ref = msg.reply_to;
+  if (!ref) return null;
+  const loaded = list.find((m) => m.id === ref.id);
+  if (loaded) return { id: loaded.id, authorName: nameOf(loaded.author), body: loaded.body, deleted: loaded.deleted };
+  return { id: ref.id, authorName: ref.author_username, body: ref.body_preview, deleted: ref.deleted };
 }
 
 /** `since` value for REST catch-up: newest server-side change we have seen. */

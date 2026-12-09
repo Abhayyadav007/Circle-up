@@ -109,8 +109,8 @@ function Chat({ route, navigation, me }: RootStackScreenProps<"PodChat"> & { me:
     setReplyTo(null);
   };
 
-  const canEdit = !!selected && selected.author.id === me.id && !selected.deleted_at;
-  const canDelete = !!selected && !selected.deleted_at && (selected.author.id === me.id || isAdmin);
+  const canEdit = !!selected && selected.author.id === me.id && !selected.deleted;
+  const canDelete = !!selected && !selected.deleted && (selected.author.id === me.id || isAdmin);
 
   const jumpTo = (id: string) => {
     const index = data.findIndex((m) => m.id === id);
