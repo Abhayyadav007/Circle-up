@@ -1,3 +1,4 @@
+import { itemKey } from "@/features/ads/lib/itemKey";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
@@ -112,7 +113,7 @@ function Pager({
       <FlatList
         testID="reels-list"
         data={reels}
-        keyExtractor={(r) => r.id}
+        keyExtractor={itemKey}
         pagingEnabled
         showsVerticalScrollIndicator={false}
         decelerationRate="fast"

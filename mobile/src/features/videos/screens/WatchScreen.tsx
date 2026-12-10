@@ -1,3 +1,4 @@
+import { itemKey } from "@/features/ads/lib/itemKey";
 import { ActivityIndicator, ScrollView, StyleSheet, View, Pressable } from "react-native";
 
 import type { ApiError } from "@/api/client";
@@ -100,7 +101,7 @@ function WatchContent({
               <Text variant="heading">Up next</Text>
               {upNext.videos.map((v) => (
                 <VideoCard
-                  key={v.id}
+                  key={itemKey(v)}
                   video={v}
                   onPress={() => onOpenVideo(v.id)}
                   onPressAuthor={onOpenProfile}

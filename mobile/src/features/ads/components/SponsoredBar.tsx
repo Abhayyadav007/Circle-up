@@ -25,16 +25,16 @@ export const resetReportedImpressions = () => reported.clear();
  * (fire-and-forget; failures never affect the card) and a click on CTA, then opens the product
  * sheet or the store page.
  */
-export function SponsoredBar({ sponsored }: { sponsored: Sponsored }) {
+export function SponsoredBar({ sponsored, visible = true }: { sponsored: Sponsored; visible?: boolean }) {
   const nav = useContext(NavigationContext) as NativeStackNavigationProp<RootStackParamList> | undefined;
   const [product, setProduct] = useState<Product | null>(null);
   const { serve_id: serveId } = sponsored;
 
   useEffect(() => {
-    if (reported.has(serveId)) return;
+    if (!visible || reported.has(serveId)) return;
     reported.add(serveId);
     adsApi.impression(serveId).catch(() => undefined);
-  }, [serveId]);
+  }, [serveId, visible]);
 
   function openStore() {
     nav?.navigate("Store", { storeId: sponsored.store.id });

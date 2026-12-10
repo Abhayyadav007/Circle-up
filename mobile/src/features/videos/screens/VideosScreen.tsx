@@ -1,3 +1,4 @@
+import { itemKey } from "@/features/ads/lib/itemKey";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
@@ -41,7 +42,7 @@ export function VideosScreen() {
       <FlatList
         testID="videos-list"
         data={grid.videos}
-        keyExtractor={(v) => v.id}
+        keyExtractor={itemKey}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={{ height: spacing.lg }} />}
         ListHeaderComponent={

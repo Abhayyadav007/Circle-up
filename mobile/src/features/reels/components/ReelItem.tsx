@@ -56,7 +56,7 @@ export function ReelItem({
 
       {reel.sponsored ? (
         <View style={styles.sponsored}>
-          <SponsoredBar sponsored={reel.sponsored} />
+          <SponsoredBar sponsored={reel.sponsored} visible={active} />
         </View>
       ) : null}
 

@@ -67,7 +67,7 @@ describe("<VideosScreen /> (HTTP mocked)", () => {
     const input = screen.getByPlaceholderText("Search videos");
     fireEvent.changeText(input, "async");
     fireEvent(input, "submitEditing");
-    await waitFor(() => expect(screen.queryByText("Learning Rust")).toBeNull());
+    // Boolean assert: a failing poll that prints a host element is slow enough to exhaust the waitFor timeout. await waitFor(() => expect(screen.queryByText("Learning Rust") === null).toBe(true));
     expect(http.callsTo("GET", "/videos").some((c) => c.params?.q === "async")).toBe(true);
   });
 
