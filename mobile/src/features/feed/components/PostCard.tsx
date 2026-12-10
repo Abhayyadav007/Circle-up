@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { PostView } from "@/api/types";
 import { Avatar, Card, RemoteImage, Text } from "@/components/ui";
+import { SponsoredBar } from "@/features/ads/components/SponsoredBar";
 import { useLike } from "@/features/likes/hooks/useLike";
 import { SuperlikeButton } from "@/features/wallet/components/SuperlikeButton";
 import { pickImageUrl } from "@/lib/imageUrl";
@@ -26,6 +27,7 @@ export function PostCard({
       </Pressable>
 
       <RemoteImage uri={pickImageUrl(post, "medium")} style={styles.image} />
+      {post.sponsored ? <SponsoredBar sponsored={post.sponsored} /> : null}
 
       <View style={styles.actions}>
         <Pressable onPress={like.toggle} accessibilityRole="button">

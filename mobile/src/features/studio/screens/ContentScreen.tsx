@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { NavigationContext } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useContext, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from "react-native";
 
 import { Button, Screen, Text } from "@/components/ui";
+import type { RootStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
 import type { ContentItem, ContentKind, Visibility } from "../api/types";
@@ -28,6 +31,7 @@ export function ContentScreen() {
   const [visibility, setVisibility] = useState<Visibility | undefined>();
   const content = useContent({ kind, visibility });
   const remove = useDeleteContent();
+  const nav = useContext(NavigationContext) as NativeStackNavigationProp<RootStackParamList> | undefined;
 
   function confirmDelete(item: ContentItem) {
     Alert.alert("Delete permanently?", item.title || "Untitled", [
@@ -48,7 +52,19 @@ export function ContentScreen() {
             <FilterChips options={VISIBILITIES} selected={visibility} onSelect={setVisibility} />
           </View>
         }
-        renderItem={({ item }) => <ContentRow item={item} onDelete={confirmDelete} />}
+        renderItem={({ item }) => (
+          <ContentRow
+            item={item}
+            onDelete={confirmDelete}
+            onTag={(i) =>
+              nav?.navigate("StudioTagProducts", {
+                target: i.kind === "post" ? "posts" : "videos",
+                id: i.id,
+                title: i.title,
+              })
+            }
+          />
+        )}
         ListEmptyComponent={
           content.isError ? (
             <QueryError message="Couldn't load your content." onRetry={() => content.refetch()} />

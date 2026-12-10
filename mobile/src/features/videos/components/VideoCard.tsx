@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { VideoDto } from "@/api/types";
 import { Avatar, RemoteImage, Text } from "@/components/ui";
+import { SponsoredBar } from "@/features/ads/components/SponsoredBar";
 import { colors, radius, spacing } from "@/theme";
 
 import { formatCount, formatDuration } from "../format";
@@ -47,6 +48,7 @@ export function VideoCard({
           </Text>
         </View>
       </View>
+      {video.sponsored ? <SponsoredBar sponsored={video.sponsored} /> : null}
     </Pressable>
   );
 }

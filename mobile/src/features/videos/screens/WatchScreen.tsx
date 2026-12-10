@@ -1,3 +1,4 @@
+import { itemKey } from "@/features/ads/lib/itemKey";
 import { ActivityIndicator, ScrollView, StyleSheet, View, Pressable } from "react-native";
 
 import type { ApiError } from "@/api/client";
@@ -7,6 +8,8 @@ import { useFollow, useProfile } from "@/features/profile/hooks/useProfile";
 import type { RootStackScreenProps } from "@/navigation/types";
 import { SuperlikeButton } from "@/features/wallet/components/SuperlikeButton";
 import { colors, spacing } from "@/theme";
+
+import { ProductChips } from "@/features/stores/components/ProductChips";
 
 import { CommentsSection } from "../components/CommentsSection";
 import { VideoCard } from "../components/VideoCard";
@@ -72,6 +75,8 @@ function WatchContent({
             {formatCount(video.view_count)} views
           </Text>
 
+          <ProductChips target="videos" id={video.id} />
+
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
@@ -98,7 +103,7 @@ function WatchContent({
               <Text variant="heading">Up next</Text>
               {upNext.videos.map((v) => (
                 <VideoCard
-                  key={v.id}
+                  key={itemKey(v)}
                   video={v}
                   onPress={() => onOpenVideo(v.id)}
                   onPressAuthor={onOpenProfile}

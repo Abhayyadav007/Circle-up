@@ -1,3 +1,4 @@
+import { itemKey } from "@/features/ads/lib/itemKey";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
@@ -35,7 +36,7 @@ export function FeedScreen() {
     <Screen padded={false}>
       <FlatList
         data={feed.items}
-        keyExtractor={(item) => `${isVideoItem(item) ? item.kind : "post"}:${item.id}`}
+        keyExtractor={(item) => `${isVideoItem(item) ? item.kind : "post"}:${itemKey(item)}`}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={{ height: spacing.lg }} />}
         renderItem={({ item }) =>

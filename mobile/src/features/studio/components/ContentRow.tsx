@@ -6,9 +6,14 @@ import { colors, radius, spacing } from "@/theme";
 import type { ContentItem } from "../api/types";
 import { formatCount, formatDuration } from "../lib/format";
 
-type Props = { item: ContentItem; onDelete?: (item: ContentItem) => void };
+type Props = {
+  item: ContentItem;
+  onDelete?: (item: ContentItem) => void;
+  /** Opens the product tag editor for this item. */
+  onTag?: (item: ContentItem) => void;
+};
 
-export function ContentRow({ item, onDelete }: Props) {
+export function ContentRow({ item, onDelete, onTag }: Props) {
   const meta = [
     item.kind,
     item.visibility,
@@ -44,6 +49,18 @@ export function ContentRow({ item, onDelete }: Props) {
           </Text>
         ) : null}
       </View>
+      {item.can_edit && onTag ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Tag products on ${item.title || "Untitled"}`}
+          onPress={() => onTag(item)}
+          hitSlop={8}
+        >
+          <Text color="primary" variant="caption">
+            Tag
+          </Text>
+        </Pressable>
+      ) : null}
       {item.can_delete && onDelete ? (
         <Pressable
           accessibilityRole="button"
