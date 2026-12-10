@@ -2,8 +2,8 @@
 //! thumb/medium variants), reels and long
 //! videos (real ffmpeg clips uploaded through the storage trait and
 //! transcoded by the real worker), follows, likes, comments with replies and
-//! 28 days of views, plus wallet test credits, linked mock wallets,
-//! superlikes and a pending payout (TEST MODE), so the app looks alive.
+//! 28 days of views, plus wallet test credits, superlikes, stores, products, product tags and
+//! ad campaigns with a week of stats, so the app looks alive.
 //!
 //! ```sh
 //! cargo run --bin seed -- --database-url postgres://localhost/circleup_dev --yes
@@ -30,6 +30,9 @@ mod media;
 #[path = "../../tests/common/pods_catalog.rs"]
 #[allow(dead_code)]
 mod pods_catalog;
+#[path = "../../tests/common/shop_catalog.rs"]
+#[allow(dead_code)]
+mod shop_catalog;
 
 use std::sync::Arc;
 
@@ -262,6 +265,7 @@ async fn reset(db: &PgPool, storage: &dyn StorageService) -> anyhow::Result<u64>
     for id in &users {
         storage.delete_prefix(&format!("videos/{id}/")).await?;
         storage.delete_prefix(&format!("posts/{id}/")).await?;
+        storage.delete_prefix(&format!("stores/{id}/")).await?;
     }
     // Ledger accounts protect their owners; undo the seeded money first.
     wallet_seed::purge(db, &users).await?;
@@ -557,10 +561,11 @@ async fn seed(
     }
 
     let pods = seed_pods(db, &everyone, &mut rng).await?;
+    let shop = seed_shop(db, storage.as_ref(), media, &creators).await?;
 
     Ok(format!(
         "{} users, {} posts, {}/{} videos ready, {follows} follows, {likes} likes, \
-         {comments} comments, {views} views, {pods}; wallet: {wallet}",
+         {comments} comments, {views} views, {pods}, {shop}; wallet: {wallet}",
         everyone.len(),
         posts.len(),
         ready,
@@ -726,9 +731,282 @@ async fn seed_pods(db: &PgPool, everyone: &[Uuid], rng: &mut Rng) -> anyhow::Res
     ))
 }
 
+/// Stores, products (with images and variants), product tags on the
+/// creators' content, test credits and campaigns with a week of stats.
+/// Credits follow the API's escrow rule: grant, then debit each campaign's
+/// total budget; seeded spend never exceeds a budget.
+async fn seed_shop(
+    db: &PgPool,
+    storage: &dyn StorageService,
+    media: &MockMedia,
+    creators: &[Uuid],
+) -> anyhow::Result<String> {
+    let prices = circleup_backend::features::ads::config::AdsConfig::from_env()
+        .map_err(|e| anyhow::anyhow!("{e}"))?
+        .prices;
+    let (mut stores, mut products, mut tags, mut campaigns) = (0, 0, 0, 0);
+    for (si, (store, creator)) in shop_catalog::STORES.iter().zip(creators).enumerate() {
+        let logo = format!("stores/{creator}/{}.jpg", Uuid::new_v4());
+        storage
+            .upload(
+                &logo,
+                "image/jpeg",
+                media.bytes(Asset::PostImage {
+                    variant: 20 + si as u8,
+                })?,
+            )
+            .await?;
+        let store_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO stores (owner_id, name, description, logo_key, created_at)
+             VALUES ($1, $2, $3, $4, now() - interval '20 days') RETURNING id",
+        )
+        .bind(creator)
+        .bind(store.name)
+        .bind(store.description)
+        .bind(&logo)
+        .fetch_one(db)
+        .await?;
+        stores += 1;
+
+        let mut product_ids = Vec::new();
+        for (pi, p) in store.products.iter().enumerate() {
+            let key = format!("stores/{creator}/{}.jpg", Uuid::new_v4());
+            storage
+                .upload(
+                    &key,
+                    "image/jpeg",
+                    media.bytes(Asset::PostImage {
+                        variant: (30 + si * 5 + pi) as u8,
+                    })?,
+                )
+                .await?;
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO products (store_id, title, description, price_minor, image_keys,
+                                       external_url, stock, created_at)
+                 VALUES ($1, $2, $3, $4, ARRAY[$5], $6, $7, now() - make_interval(days => $8))
+                 RETURNING id",
+            )
+            .bind(store_id)
+            .bind(p.title)
+            .bind(p.description)
+            .bind(p.price_minor)
+            .bind(&key)
+            .bind(shop_catalog::product_url(si, pi))
+            .bind(p.stock)
+            .bind(19 - pi as i32)
+            .fetch_one(db)
+            .await?;
+            if variants::generate(storage, &key).await.is_ok() {
+                sqlx::query("UPDATE products SET variant_ready = image_keys WHERE id = $1")
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+            }
+            product_ids.push(id);
+            products += 1;
+        }
+
+        // Tags: every product on each ready video (timecodes spread out),
+        // the first product on the newest post.
+        let videos: Vec<(Uuid, i32)> = sqlx::query_as(
+            "SELECT id, COALESCE(duration_ms, 0) FROM videos
+              WHERE author_id = $1 AND status = 'ready' ORDER BY published_at DESC",
+        )
+        .bind(creator)
+        .fetch_all(db)
+        .await?;
+        for (video, duration) in &videos {
+            for (pos, product) in product_ids.iter().enumerate() {
+                let at = i64::from(*duration) * pos as i64 / product_ids.len().max(1) as i64;
+                sqlx::query(
+                    "INSERT INTO product_tags (product_id, video_id, timecode_ms, position)
+                     VALUES ($1, $2, $3, $4)",
+                )
+                .bind(product)
+                .bind(video)
+                .bind(at)
+                .bind(pos as i16)
+                .execute(db)
+                .await?;
+                tags += 1;
+            }
+        }
+        let post: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM posts WHERE author_id = $1 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(creator)
+        .fetch_optional(db)
+        .await?;
+        if let (Some(post), Some(product)) = (post, product_ids.first()) {
+            sqlx::query(
+                "INSERT INTO product_tags (product_id, post_id, position) VALUES ($1, $2, 0)",
+            )
+            .bind(product)
+            .bind(post)
+            .execute(db)
+            .await?;
+            tags += 1;
+        }
+
+        // Credits and one campaign per store.
+        let mut balance = shop_catalog::CREATOR_CREDITS;
+        sqlx::query(
+            "INSERT INTO ad_credit_entries (user_id, amount, reason, created_at)
+             VALUES ($1, $2, 'grant', now() - interval '9 days')",
+        )
+        .bind(creator)
+        .bind(balance)
+        .execute(db)
+        .await?;
+        if let Some(c) = shop_catalog::CAMPAIGNS.get(si) {
+            let target: Option<Uuid> = match c.promote {
+                shop_catalog::Promote::Reel => {
+                    sqlx::query_scalar(
+                        "SELECT id FROM videos WHERE author_id = $1 AND kind = 'reel'
+                        AND status = 'ready' AND visibility = 'public'
+                      ORDER BY published_at DESC LIMIT 1",
+                    )
+                    .bind(creator)
+                    .fetch_optional(db)
+                    .await?
+                }
+                shop_catalog::Promote::Post => post,
+            };
+            if let Some(target) = target {
+                let campaign: Uuid = sqlx::query_scalar(
+                    "INSERT INTO campaigns (store_id, owner_id, name, objective, daily_budget,
+                                            total_budget, starts_at, keywords, created_at)
+                     VALUES ($1, $2, $3, $4, $5, $6, now() - interval '8 days', $7,
+                             now() - interval '8 days')
+                     RETURNING id",
+                )
+                .bind(store_id)
+                .bind(creator)
+                .bind(c.name)
+                .bind(c.objective)
+                .bind(c.daily_budget)
+                .bind(c.total_budget)
+                .bind(c.keywords)
+                .fetch_one(db)
+                .await?;
+                let (video_id, post_id) = match c.promote {
+                    shop_catalog::Promote::Reel => (Some(target), None),
+                    shop_catalog::Promote::Post => (None, Some(target)),
+                };
+                sqlx::query(
+                    "INSERT INTO creatives (campaign_id, video_id, post_id, headline, cta, product_id)
+                     VALUES ($1, $2, $3, $4, $5, $6)",
+                )
+                .bind(campaign)
+                .bind(video_id)
+                .bind(post_id)
+                .bind(c.headline)
+                .bind(c.cta)
+                .bind(if c.with_product { product_ids.first().copied() } else { None })
+                .execute(db)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO ad_credit_entries (user_id, amount, reason, campaign_id, created_at)
+                     VALUES ($1, $2, 'escrow', $3, now() - interval '8 days')",
+                )
+                .bind(creator)
+                .bind(-c.total_budget)
+                .bind(campaign)
+                .execute(db)
+                .await?;
+                balance -= c.total_budget;
+                // History stops yesterday, so today's budget is untouched and
+                // the campaign serves in the app right away.
+                let mut spent = 0;
+                for days_ago in 1..=shop_catalog::STATS_DAYS {
+                    let traffic = shop_catalog::day_traffic(si, days_ago);
+                    let spend =
+                        shop_catalog::day_spend(c, traffic, prices.impression, prices.click);
+                    sqlx::query(
+                        "INSERT INTO campaign_daily_stats (campaign_id, day, impressions, clicks, spend)
+                         VALUES ($1, (now() AT TIME ZONE 'UTC')::date - $2, $3, $4, $5)",
+                    )
+                    .bind(campaign)
+                    .bind(days_ago as i32)
+                    .bind(traffic.0)
+                    .bind(traffic.1)
+                    .bind(spend)
+                    .execute(db)
+                    .await?;
+                    spent += spend;
+                }
+                sqlx::query("UPDATE campaigns SET spent_total = $2 WHERE id = $1")
+                    .bind(campaign)
+                    .bind(spent)
+                    .execute(db)
+                    .await?;
+                campaigns += 1;
+            }
+        }
+        sqlx::query(
+            "INSERT INTO ad_credit_accounts (user_id, balance, granted_total) VALUES ($1, $2, $3)",
+        )
+        .bind(creator)
+        .bind(balance)
+        .bind(shop_catalog::CREATOR_CREDITS)
+        .execute(db)
+        .await?;
+    }
+    Ok(format!(
+        "{stores} stores, {products} products, {tags} product tags, {campaigns} campaigns"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use circleup_backend::features::ads::policy::{CampaignInput, CreativeInput};
+    use circleup_backend::features::stores::policy as store_policy;
+
+    #[test]
+    fn shop_catalog_passes_the_api_validators() {
+        let now = chrono::Utc::now();
+        for (si, store) in shop_catalog::STORES.iter().enumerate() {
+            store_policy::clean_name(store.name).unwrap();
+            assert!(!store.products.is_empty() && store.products.len() <= 10);
+            for (pi, p) in store.products.iter().enumerate() {
+                store_policy::clean_title(p.title).unwrap();
+                store_policy::check_price(p.price_minor).unwrap();
+                store_policy::check_stock(p.stock).unwrap();
+                store_policy::check_url(&shop_catalog::product_url(si, pi)).unwrap();
+            }
+        }
+        for (ci, c) in shop_catalog::CAMPAIGNS.iter().enumerate() {
+            CampaignInput {
+                name: c.name.into(),
+                objective: c.objective.into(),
+                daily_budget: c.daily_budget,
+                total_budget: c.total_budget,
+                starts_at: None,
+                ends_at: None,
+                placements: None,
+                keywords: c.keywords.iter().map(|k| k.to_string()).collect(),
+            }
+            .validate(now)
+            .unwrap();
+            CreativeInput {
+                video_id: Some(Uuid::nil()),
+                post_id: None,
+                headline: c.headline.into(),
+                cta: c.cta.into(),
+                product_id: None,
+            }
+            .validate()
+            .unwrap();
+            // A week of seeded spend fits the budget and leaves room today.
+            let spent: i64 = (1..=shop_catalog::STATS_DAYS)
+                .map(|d| shop_catalog::day_spend(c, shop_catalog::day_traffic(ci, d), 1, 10))
+                .sum();
+            assert!(spent < c.total_budget, "{}", c.name);
+        }
+        let escrow: i64 = shop_catalog::CAMPAIGNS.iter().map(|c| c.total_budget).sum();
+        assert!(escrow <= shop_catalog::CREATOR_CREDITS);
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

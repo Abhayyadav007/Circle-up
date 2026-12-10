@@ -14,6 +14,7 @@
 //! | `pods`     | communities, channels, chat, moderation, `/pods/ws` | `.../features/pods`  |
 //! | `wallet`   | ledger, top-ups, wallet links, superlikes, earnings (TEST MODE) | `.../features/wallet` |
 
+pub mod ads;
 pub mod auth;
 pub mod comments;
 pub mod feed;
@@ -22,8 +23,10 @@ pub mod likes;
 pub mod media;
 pub mod pods;
 pub mod posts;
+pub mod product_tags;
 pub mod profiles;
 pub mod search;
+pub mod stores;
 pub mod studio;
 pub mod video_feeds;
 pub mod video_pipeline;

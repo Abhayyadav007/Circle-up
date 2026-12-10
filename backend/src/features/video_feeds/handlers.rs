@@ -9,6 +9,7 @@ use crate::core::auth::current_user::MaybeUser;
 use crate::core::error::AppError;
 use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
+use crate::features::ads::{dto::WithSponsor, policy::Placement, serving};
 use crate::features::videos::dto::VideoDto;
 use crate::features::videos::handlers::view;
 use crate::features::videos::repository::VideoRow;
@@ -21,7 +22,7 @@ pub async fn reels(
     MaybeUser(viewer): MaybeUser,
     Query(params): Query<PageParams>,
     State(state): State<AppState>,
-) -> Result<Json<Page<VideoDto>>, AppError> {
+) -> Result<Json<Page<WithSponsor<VideoDto>>>, AppError> {
     page(&state, viewer.map(|v| v.id), "reel", None, &params).await
 }
 
@@ -30,7 +31,7 @@ pub async fn videos(
     MaybeUser(viewer): MaybeUser,
     Query(query): Query<VideosQuery>,
     State(state): State<AppState>,
-) -> Result<Json<Page<VideoDto>>, AppError> {
+) -> Result<Json<Page<WithSponsor<VideoDto>>>, AppError> {
     let q = query
         .q
         .as_deref()
@@ -50,7 +51,7 @@ async fn page(
     kind: &str,
     q: Option<&str>,
     params: &PageParams,
-) -> Result<Json<Page<VideoDto>>, AppError> {
+) -> Result<Json<Page<WithSponsor<VideoDto>>>, AppError> {
     let limit = params.limit();
     let rows = repository::list(
         state.db(),
@@ -62,8 +63,22 @@ async fn page(
     )
     .await?;
     let rows = Page::build(rows, limit, VideoRow::published_cursor);
+    let items: Vec<VideoDto> = rows.items.into_iter().map(|r| view(state, r)).collect();
+    // Sponsored item (signed-in viewers, never in search). See `ads::serving`.
+    let placement = if kind == "reel" {
+        Placement::Reels
+    } else {
+        Placement::Videos
+    };
+    let ad = match q {
+        None => {
+            let ids: Vec<uuid::Uuid> = items.iter().map(|v| v.id).collect();
+            serving::video_ad(state, viewer, placement, &ids).await
+        }
+        Some(_) => None,
+    };
     Ok(Json(Page {
-        items: rows.items.into_iter().map(|r| view(state, r)).collect(),
+        items: serving::mix(items, ad),
         next_cursor: rows.next_cursor,
     }))
 }

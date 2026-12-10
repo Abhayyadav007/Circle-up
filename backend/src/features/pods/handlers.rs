@@ -407,12 +407,7 @@ pub async fn icon_upload(
         .map(|(_, ext)| *ext)
         .ok_or_else(|| AppError::bad_request("content_type must be jpeg, png or webp"))?;
     let key = build_key(&format!("pods/{id}/icon"), ext);
-    Ok(Json(
-        state
-            .storage()
-            .presign_upload(&key, &body.content_type)
-            .await?,
-    ))
+    Ok(Json(state.presign_upload(&key, &body.content_type).await?))
 }
 
 pub async fn rotate_invite(
