@@ -196,6 +196,8 @@ pub struct TopContentRow {
     pub kind: String,
     pub title: String,
     pub thumbnail_key: Option<String>,
+    pub visibility: String,
+    pub status: String,
     pub views: i64,
     pub watch_time_ms: i64,
 }
@@ -210,7 +212,7 @@ pub async fn top_content(
     let start = range_start(2);
     let sql = format!(
         r#"
-        SELECT v.id, v.kind, v.title, v.thumbnail_key,
+        SELECT v.id, v.kind, v.title, v.thumbnail_key, v.visibility, v.status,
                count(*)                       AS views,
                sum(vv.watched_ms)::bigint     AS watch_time_ms
           FROM video_views vv

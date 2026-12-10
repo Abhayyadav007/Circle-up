@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::core::auth::current_user::{CurrentUser, MaybeUser};
 use crate::core::error::AppError;
+use crate::core::media_access;
 use crate::core::pagination::{Page, PageParams};
 use crate::core::state::AppState;
 
@@ -30,7 +31,6 @@ pub async fn create_upload(
     // its renditions and thumbnail next to the source.
     let source_key = format!("videos/{}/{video_id}/source.{}", user.id, upload.extension);
     let presigned = state
-        .storage()
         .presign_upload(&source_key, &upload.content_type)
         .await?;
 
@@ -189,6 +189,9 @@ async fn owned(state: &AppState, user: Uuid, id: Uuid) -> Result<VideoRow, AppEr
 /// Map a DB row to the wire type, resolving storage keys to URLs.
 pub(crate) fn view(state: &AppState, row: VideoRow) -> VideoDto {
     let storage = state.storage();
+    // Only called for viewers who passed `visible_to`, so issuing signed
+    // URLs for unlisted/private media here never reaches anyone else.
+    let access = media_access::for_video(row.id, Some(&row.visibility), Some(&row.status));
     VideoDto {
         id: row.id,
         author: VideoAuthor {
@@ -205,8 +208,8 @@ pub(crate) fn view(state: &AppState, row: VideoRow) -> VideoDto {
         description: row.description,
         status: row.status,
         visibility: row.visibility,
-        thumbnail_url: row.thumbnail_key.map(|k| storage.get_url(&k)),
-        hls_url: row.hls_manifest_key.map(|k| storage.get_url(&k)),
+        thumbnail_url: row.thumbnail_key.map(|k| state.media_url(&k, &access)),
+        hls_url: row.hls_manifest_key.map(|k| state.media_url(&k, &access)),
         duration_ms: row.duration_ms,
         width: row.width,
         height: row.height,

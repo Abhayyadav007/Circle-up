@@ -28,6 +28,15 @@ use async_trait::async_trait;
 
 use crate::core::error::AppError;
 
+/// Size, type and version of a stored object (for `HEAD`, `ETag`, ranges).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectMeta {
+    pub len: u64,
+    pub content_type: String,
+    /// Changes whenever the object is rewritten (`ETag` input).
+    pub version: String,
+}
+
 /// A presigned request the client can execute directly against the bucket.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PresignedUpload {
@@ -90,10 +99,64 @@ pub trait StorageService: Send + Sync {
         Ok(self.fetch(key).await?.map(|(bytes, _)| bytes))
     }
 
+    /// Metadata of an object served through this server; `None` when missing.
+    /// The default derives it from [`StorageService::fetch`].
+    async fn stat(&self, key: &str) -> Result<Option<ObjectMeta>, AppError> {
+        Ok(self
+            .fetch(key)
+            .await?
+            .map(|(bytes, content_type)| ObjectMeta {
+                len: bytes.len() as u64,
+                content_type,
+                version: format!("{:x}", bytes.len()),
+            }))
+    }
+
+    /// Bytes `start..=end` of an object served through this server; `None`
+    /// when missing. Callers pass a range inside the object's length. The
+    /// default slices [`StorageService::fetch`]; local disk seeks instead.
+    async fn fetch_range(
+        &self,
+        key: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(self.fetch(key).await?.map(|(bytes, _)| {
+            let len = bytes.len() as u64;
+            if len == 0 || start >= len {
+                return Vec::new();
+            }
+            bytes[start as usize..=end.min(len - 1) as usize].to_vec()
+        }))
+    }
+
+    /// `/media/s/<token>/<key>` on this server when it serves `key` itself
+    /// (for signed reads of restricted media); `None` otherwise.
+    fn signed_read_url(&self, _key: &str, _token: &str) -> Option<String> {
+        None
+    }
+
+    /// `/media/s/<token>/<key>` when uploads of `key` go to this server's
+    /// `PUT /media` route; `None` for backends with their own presigning.
+    fn signed_upload_url(&self, _key: &str, _token: &str) -> Option<String> {
+        None
+    }
+
     /// Whether this backend accepts uploads at `PUT /media/{key}` (local dev).
     fn serves_media(&self) -> bool {
         false
     }
+}
+
+/// An author's avatar URL: from `avatar_key` when set (keys, not URLs, are
+/// the source of truth), else the legacy stored `avatar_url` (e.g. a Google
+/// profile picture).
+pub fn avatar_url(
+    storage: &dyn StorageService,
+    key: Option<&str>,
+    legacy_url: Option<String>,
+) -> Option<String> {
+    key.map(|k| storage.get_url(k)).or(legacy_url)
 }
 
 /// Build a namespaced object key, e.g. `posts/<uuid>/<uuid>.jpg`.

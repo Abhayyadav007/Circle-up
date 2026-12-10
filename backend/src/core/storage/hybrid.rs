@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use crate::core::error::AppError;
 
 use super::local::LocalStorage;
-use super::{PresignedUpload, StorageService};
+use super::{ObjectMeta, PresignedUpload, StorageService};
 
 pub struct HybridStorage {
     local: LocalStorage,
@@ -84,6 +84,32 @@ impl StorageService for HybridStorage {
             Some(bytes) => Ok(Some(bytes)),
             None => self.remote.download(key).await,
         }
+    }
+
+    async fn stat(&self, key: &str) -> Result<Option<ObjectMeta>, AppError> {
+        self.local.stat(key).await
+    }
+
+    async fn fetch_range(
+        &self,
+        key: &str,
+        start: u64,
+        end: u64,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        self.local.fetch_range(key, start, end).await
+    }
+
+    fn signed_read_url(&self, key: &str, token: &str) -> Option<String> {
+        // Only objects with a local copy can be served (and checked) here.
+        if self.local.contains(key) {
+            self.local.signed_read_url(key, token)
+        } else {
+            None
+        }
+    }
+
+    fn signed_upload_url(&self, key: &str, token: &str) -> Option<String> {
+        self.local.signed_upload_url(key, token)
     }
 
     fn serves_media(&self) -> bool {
@@ -185,6 +211,30 @@ mod tests {
         let path = f.dir.join(key);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, b"bytes").unwrap();
+    }
+
+    #[test]
+    fn signed_reads_only_for_local_copies_and_uploads_always_local() {
+        let f = fixture();
+        put_local(&f, "videos/v/hls/master.m3u8");
+        assert_eq!(
+            f.hybrid
+                .signed_read_url("videos/v/hls/master.m3u8", "tok")
+                .as_deref(),
+            Some("http://localhost:8080/media/s/tok/videos/v/hls/master.m3u8")
+        );
+        // Only on R2: no signed local URL (the caller falls back to R2's).
+        assert_eq!(
+            f.hybrid
+                .signed_read_url("videos/old/hls/master.m3u8", "tok"),
+            None
+        );
+        assert_eq!(
+            f.hybrid
+                .signed_upload_url("posts/u/new.jpg", "tok")
+                .as_deref(),
+            Some("http://localhost:8080/media/s/tok/posts/u/new.jpg")
+        );
     }
 
     #[test]

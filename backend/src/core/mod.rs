@@ -6,6 +6,9 @@
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod http_range;
+pub mod media_access;
+pub mod media_token;
 pub mod pagination;
 pub mod rate_limit;
 pub mod realtime;

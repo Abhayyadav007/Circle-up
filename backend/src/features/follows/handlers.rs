@@ -81,7 +81,11 @@ async fn list(
     // Build the page on the raw rows (they carry the cursor), then map.
     let page = Page::build(rows, limit, |r| r.cursor());
     Ok(Json(Page {
-        items: page.items.into_iter().map(|r| r.into_summary()).collect(),
+        items: page
+            .items
+            .into_iter()
+            .map(|r| r.into_summary(state.storage().as_ref()))
+            .collect(),
         next_cursor: page.next_cursor,
     }))
 }

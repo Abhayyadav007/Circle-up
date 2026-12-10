@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::core::auth::current_user::MaybeUser;
 use crate::core::error::AppError;
 use crate::core::state::AppState;
+use crate::core::storage::avatar_url;
 use crate::features::follows::dto::UserSummary;
 use crate::features::video_feeds;
 use crate::features::videos::dto::VideoDto;
@@ -29,7 +30,17 @@ pub async fn search_users(
     if term.len() < 2 {
         return Ok(Json(Vec::new()));
     }
-    let results = repository::users(state.db(), term, 20).await?;
+    let storage = state.storage().as_ref();
+    let results = repository::users(state.db(), term, 20)
+        .await?
+        .into_iter()
+        .map(|u| UserSummary {
+            id: u.id,
+            username: u.username,
+            display_name: u.display_name,
+            avatar_url: avatar_url(storage, u.avatar_key.as_deref(), u.avatar_url),
+        })
+        .collect();
     Ok(Json(results))
 }
 

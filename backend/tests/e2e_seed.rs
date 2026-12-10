@@ -256,6 +256,24 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
         count(&pool, "SELECT count(*) FROM videos WHERE kind = 'reel'").await,
         creators * 2
     );
+    // Media-privacy demo: one unlisted and one private long video, ready
+    // (so their signed URLs can be tried), everything else public.
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos WHERE visibility = 'unlisted' AND status = 'ready' AND kind = 'video'").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM videos WHERE visibility = 'private' AND status = 'ready' AND kind = 'video'").await,
+        1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM videos WHERE visibility = 'public'"
+        )
+        .await,
+        creators * 4 - 2
+    );
     assert_eq!(count(&pool, "SELECT count(*) FROM posts").await, creators);
     // Seeded posts come with image variants, like posts created via the API.
     assert_eq!(

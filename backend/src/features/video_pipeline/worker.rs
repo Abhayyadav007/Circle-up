@@ -25,6 +25,7 @@ use super::processor::{ProcessedVideo, VideoProcessor};
 use super::repository::{self as repo, ClaimedJob, Published};
 use crate::core::config::VideoLimits;
 use crate::core::error::AppError;
+use crate::core::media_token::{MediaOp, MediaSigner};
 use crate::core::state::AppState;
 use crate::core::storage::StorageService;
 use crate::features::videos::dto::{check_duration, VideoKind};
@@ -94,6 +95,9 @@ pub struct Worker {
     heartbeat: Duration,
     poll: Duration,
     limits: VideoLimits,
+    /// Signs HTTP source downloads from a `/media` server, whose upload
+    /// sources are never public.
+    media_signer: Option<MediaSigner>,
 }
 
 /// Start the in-process worker for the app. If `ffmpeg` cannot run, logs an
@@ -108,7 +112,8 @@ pub fn spawn(state: &AppState) -> tokio::task::JoinHandle<()> {
         Arc::new(processor.clone()),
     )
     .with_poll_interval(Duration::from_secs(config.worker_poll_secs.max(1)))
-    .with_limits(config.video.clone());
+    .with_limits(config.video.clone())
+    .with_media_signer(state.media_signer().clone());
     tokio::spawn(async move {
         if !processor.is_available().await {
             tracing::error!(
@@ -139,6 +144,7 @@ impl Worker {
             heartbeat: HEARTBEAT,
             poll: Duration::from_secs(5),
             limits: VideoLimits::default(),
+            media_signer: None,
         }
     }
 
@@ -152,6 +158,12 @@ impl Worker {
     /// Override the lock-refresh interval (tests).
     pub fn with_heartbeat(mut self, every: Duration) -> Self {
         self.heartbeat = every;
+        self
+    }
+
+    /// Sign source downloads (see [`Worker::download`]).
+    pub fn with_media_signer(mut self, signer: MediaSigner) -> Self {
+        self.media_signer = Some(signer);
         self
     }
 
@@ -281,7 +293,17 @@ impl Worker {
             return tokio::fs::write(dest, bytes).await.map_err(io_error);
         }
 
-        let url = self.storage.get_url(key);
+        // Sources are restricted on a `/media` server: sign the download when
+        // the storage can serve a signed URL (R2 cannot and uses its own URL).
+        let url = self
+            .media_signer
+            .as_ref()
+            .and_then(|signer| {
+                let expires_at = crate::core::state::now_unix() + 15 * 60;
+                let token = signer.sign(MediaOp::Get, key, expires_at);
+                self.storage.signed_read_url(key, &token)
+            })
+            .unwrap_or_else(|| self.storage.get_url(key));
         let mut res = self.http.get(&url).send().await.map_err(|e| {
             AppError::Upstream(format!("could not download the uploaded file: {e}"))
         })?;

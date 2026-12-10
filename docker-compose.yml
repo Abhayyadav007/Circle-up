@@ -1,7 +1,8 @@
 # Circleup local development stack.
 #
-#   docker compose up -d              # Postgres + backend (hot-reload)
-#   docker compose up -d postgres     # just the DB (run the API natively with `cargo run`)
+#   docker compose up -d              # Postgres + backend (hot-reload, ffmpeg worker)
+#   docker compose up -d postgres     # just the DB; run the API natively:
+#                                     #   cd backend && cargo run --bin circleup-backend
 #   docker compose --profile tools run --rm migrate   # run SQLx migrations
 #
 # All credentials come from the repo-root `.env` (copy from `.env.example`).
@@ -40,6 +41,12 @@ services:
       # `.env` if you run the app on a physical device (use your LAN IP).
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       LOCAL_STORAGE_DIR: /app/uploads
+      # Dev only: serve local files first and fall back to R2 for older ones
+      # (needs the R2_* vars below). Off by default.
+      STORAGE_LOCAL_FIRST: ${STORAGE_LOCAL_FIRST:-false}
+      # Lifetime of signed /media URLs for private/unlisted videos.
+      MEDIA_TOKEN_TTL_SECS: ${MEDIA_TOKEN_TTL_SECS:-3600}
+      WORKER_POLL_SECS: ${WORKER_POLL_SECS:-5}
       # Inside the compose network the DB host is `postgres`, not `localhost`.
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       RUST_LOG: ${RUST_LOG:-info,circleup_backend=debug}

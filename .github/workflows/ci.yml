@@ -1,0 +1,98 @@
+name: ci
+
+# Full CI in one workflow: backend fmt/clippy/test against a real Postgres
+# (with ffmpeg installed, so the transcoding, e2e and seeder suites run
+# instead of skipping) and mobile tsc/jest.
+#
+# Complements backend.yml / mobile.yml / gate.yml (which stay the required
+# `gate / all-green` check and path-filter per suite). Written for the
+# overnight build; not yet run on GitHub.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Incremental artifacts are useless on fresh runners and cost cache space.
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  backend:
+    name: backend (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: circleup
+          POSTGRES_PASSWORD: circleup
+          POSTGRES_DB: circleup_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U circleup -d circleup_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway CI-only values; nothing here is a real credential.
+      DATABASE_URL: postgres://circleup:circleup@localhost:5432/circleup_test
+      JWT_SECRET: ci-only-secret-0000000000000000000000000000000000000000
+      RUN_MIGRATIONS_ON_START: "false"
+      PUBLIC_URL: http://localhost:8080
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      FFPROBE_PATH: /usr/bin/ffprobe
+      RUST_LOG: warn
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        working-directory: .
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: rustfmt
+        run: cargo fmt --check
+      - name: clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      # Tests run the migrations themselves (each e2e test in a private schema).
+      - name: test
+        run: cargo test --all-targets --locked --no-fail-fast
+
+  mobile:
+    name: mobile (tsc, jest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: tsc
+        run: npx tsc --noEmit
+      - name: jest
+        run: npx jest --ci --forceExit

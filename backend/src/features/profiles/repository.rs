@@ -13,6 +13,7 @@ pub struct ProfileRow {
     pub display_name: Option<String>,
     pub bio: String,
     pub avatar_url: Option<String>,
+    pub avatar_key: Option<String>,
     pub created_at: DateTime<Utc>,
     pub posts_count: i64,
     pub followers_count: i64,
@@ -20,7 +21,7 @@ pub struct ProfileRow {
 }
 
 const SELECT_PROFILE: &str = r#"
-    SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at,
+    SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url, u.avatar_key, u.created_at,
            (SELECT count(*) FROM posts   p WHERE p.author_id  = u.id) AS posts_count,
            (SELECT count(*) FROM follows f WHERE f.followee_id = u.id) AS followers_count,
            (SELECT count(*) FROM follows f WHERE f.follower_id = u.id) AS following_count
