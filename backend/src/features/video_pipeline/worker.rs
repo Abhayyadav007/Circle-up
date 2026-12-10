@@ -58,6 +58,8 @@ fn content_type_for(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some("m3u8") => "application/vnd.apple.mpegurl",
         Some("ts") => "video/mp2t",
+        Some("m4s") => "video/iso.segment",
+        Some("mp4") => "video/mp4",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         _ => "application/octet-stream",
     }
@@ -442,6 +444,14 @@ mod tests {
         assert_eq!(
             content_type_for(Path::new("hls/720p/seg_000.ts")),
             "video/mp2t"
+        );
+        assert_eq!(
+            content_type_for(Path::new("hls/720p/seg_000.m4s")),
+            "video/iso.segment"
+        );
+        assert_eq!(
+            content_type_for(Path::new("hls/720p/init.mp4")),
+            "video/mp4"
         );
         assert_eq!(content_type_for(Path::new("thumbnail.jpg")), "image/jpeg");
         assert_eq!(

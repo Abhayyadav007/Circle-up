@@ -139,7 +139,11 @@ async fn full_creator_journey_through_the_running_worker() {
         let segment = variants(&text).into_iter().next().expect("a segment");
         let seg = e.fetch_media(&sibling_url(&playlist_url, &segment)).await;
         assert_eq!(seg.status, StatusCode::OK);
-        assert_eq!(seg.body[0], 0x47, "MPEG-TS sync byte");
+        assert_eq!(&seg.body[4..8], b"styp", "fMP4 media segment: {segment}");
+        assert!(text.contains("#EXT-X-MAP:URI=\"init.mp4\""), "{text}");
+        let init = e.fetch_media(&sibling_url(&playlist_url, "init.mp4")).await;
+        assert_eq!(init.status, StatusCode::OK);
+        assert_eq!(&init.body[4..8], b"ftyp", "fMP4 init segment");
     }
     let reel_master = e.fetch_media(reel_dto["hls_url"].as_str().unwrap()).await;
     let reel_rungs = variants(&String::from_utf8(reel_master.body).unwrap());

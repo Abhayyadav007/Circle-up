@@ -246,10 +246,12 @@ async fn hls_files_are_served_with_playable_content_types() {
         }
     };
     let m3u8 = keys.iter().find(|k| k.ends_with(".m3u8")).unwrap();
-    let ts = keys.iter().find(|k| k.ends_with(".ts")).unwrap();
+    let segment = keys.iter().find(|k| k.ends_with(".m4s")).unwrap();
+    let init = keys.iter().find(|k| k.ends_with("init.mp4")).unwrap();
     let jpg = keys.iter().find(|k| k.ends_with(".jpg")).unwrap();
     assert_eq!(ct(m3u8).await, "application/vnd.apple.mpegurl");
-    assert_eq!(ct(ts).await, "video/mp2t");
+    assert_eq!(ct(segment).await, "video/iso.segment");
+    assert_eq!(ct(init).await, "video/mp4");
     assert_eq!(ct(jpg).await, "image/jpeg");
     e.finish().await;
 }

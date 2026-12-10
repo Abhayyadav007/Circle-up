@@ -181,6 +181,7 @@ fn content_type_for(path: &Path) -> String {
         // HLS output of the transcoder: players reject octet-stream playlists.
         Some("m3u8") => "application/vnd.apple.mpegurl",
         Some("ts") => "video/mp2t",
+        Some("m4s") => "video/iso.segment",
         Some("mp4") => "video/mp4",
         Some("mov") => "video/quicktime",
         _ => "application/octet-stream",

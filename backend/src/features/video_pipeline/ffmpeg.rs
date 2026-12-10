@@ -1,8 +1,13 @@
 //! [`VideoProcessor`] backed by the `ffmpeg` / `ffprobe` binaries.
 //!
 //! One `ffprobe` call reads the source's metadata, then one `ffmpeg` call per
-//! rung writes `<rung>/index.m3u8` + `.ts` segments, a single frame becomes the
-//! thumbnail, and a hand-written master playlist ties the rungs together.
+//! rung writes `<rung>/index.m3u8` + `init.mp4` + fMP4 `seg_NNN.m4s` segments,
+//! a single frame becomes the thumbnail, and a master playlist (see
+//! [`super::hls`]) built from the measured segments ties the rungs together.
+//!
+//! Every rung is encoded at the same constant frame rate with a closed GOP of
+//! exactly one segment, so all rungs switch cleanly on the same 4 s grid and
+//! every segment opens on an IDR frame, as iOS `AVPlayer` expects.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -11,6 +16,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use tokio::process::Command;
 
+use super::hls::{self, Bandwidth, FrameRate, MediaPlaylist, Variant};
 use super::processor::{ladder_for, ProcessedVideo, Rendition, VideoProcessor};
 use crate::core::error::AppError;
 
@@ -30,6 +36,8 @@ pub struct SourceInfo {
     pub width: i32,
     pub height: i32,
     pub has_audio: bool,
+    /// Average frame rate (`avg_frame_rate`, else `r_frame_rate`), if known.
+    pub frame_rate: Option<FrameRate>,
 }
 
 impl SourceInfo {
@@ -54,6 +62,8 @@ struct ProbeStream {
     width: Option<i32>,
     height: Option<i32>,
     duration: Option<String>,
+    avg_frame_rate: Option<String>,
+    r_frame_rate: Option<String>,
     #[serde(default)]
     side_data_list: Vec<ProbeSideData>,
     #[serde(default)]
@@ -117,11 +127,16 @@ pub fn parse_probe(json: &[u8]) -> Result<SourceInfo, String> {
         (width, height)
     };
 
+    let frame_rate = [&video.avg_frame_rate, &video.r_frame_rate]
+        .into_iter()
+        .find_map(|r| r.as_deref().and_then(FrameRate::parse));
+
     Ok(SourceInfo {
         duration_ms: (duration_secs * 1000.0).round() as i64,
         width,
         height,
         has_audio,
+        frame_rate,
     })
 }
 
@@ -137,20 +152,6 @@ pub fn output_size(width: i32, height: i32, rung: Rendition) -> (i32, i32) {
     } else {
         (rung.height, scale(height, width))
     }
-}
-
-/// HLS master playlist pointing at `<rung>/index.m3u8` for every rung.
-pub fn master_playlist(rungs: &[(Rendition, (i32, i32))], has_audio: bool) -> String {
-    let audio = if has_audio { AUDIO_KBPS } else { 0 };
-    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:3\n");
-    for (rung, (w, h)) in rungs {
-        let bandwidth = u64::from(rung.video_kbps + audio) * 1000;
-        out.push_str(&format!(
-            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={w}x{h}\n{}/index.m3u8\n",
-            rung.name()
-        ));
-    }
-    out
 }
 
 /// Where to grab the thumbnail: 1 s in, or halfway through a shorter clip.
@@ -208,10 +209,12 @@ impl FfmpegProcessor {
         dir: &Path,
         rung: Rendition,
         (w, h): (i32, i32),
-        has_audio: bool,
+        enc: Encoding,
     ) -> Result<(), AppError> {
         tokio::fs::create_dir_all(dir).await.map_err(io_error)?;
         let kbps = rung.video_kbps;
+        let gop = hls::gop_frames(enc.frame_rate, SEGMENT_SECS).to_string();
+        let level = hls::h264_level(w, h, enc.frame_rate);
         let mut args: Vec<String> = vec![
             "-v".into(),
             "error".into(),
@@ -221,11 +224,21 @@ impl FfmpegProcessor {
             "-map".into(),
             "0:v:0".into(),
             "-vf".into(),
-            format!("scale={w}:{h}"),
+            // bt709 matrix + square pixels so RESOLUTION is what is shown.
+            format!("scale={w}:{h}:out_color_matrix=bt709,setsar=1"),
+            // Constant frame rate: phone recordings are variable.
+            "-r".into(),
+            enc.frame_rate.to_ffmpeg(),
+            "-fps_mode".into(),
+            "cfr".into(),
             "-c:v".into(),
             "libx264".into(),
             "-preset".into(),
             "veryfast".into(),
+            "-profile:v".into(),
+            "high".into(),
+            "-level:v".into(),
+            format!("{}.{}", level / 10, level % 10),
             "-crf".into(),
             "23".into(),
             "-maxrate".into(),
@@ -234,12 +247,24 @@ impl FfmpegProcessor {
             format!("{}k", kbps * 2),
             "-pix_fmt".into(),
             "yuv420p".into(),
-            "-force_key_frames".into(),
-            format!("expr:gte(t,n_forced*{SEGMENT_SECS})"),
+            // Closed GOP of exactly one segment: an IDR opens every segment
+            // and no scene-cut keyframes appear in between.
+            "-g".into(),
+            gop.clone(),
+            "-keyint_min".into(),
+            gop,
             "-sc_threshold".into(),
             "0".into(),
+            "-flags".into(),
+            "+cgop".into(),
+            "-force_key_frames".into(),
+            format!("expr:gte(t,n_forced*{SEGMENT_SECS})"),
+            "-x264-params".into(),
+            "colorprim=bt709:transfer=bt709:colormatrix=bt709".into(),
+            "-tag:v".into(),
+            "avc1".into(),
         ];
-        if has_audio {
+        if enc.has_audio {
             args.extend(["-map", "0:a:0", "-c:a", "aac", "-ac", "2", "-b:a"].map(String::from));
             args.push(format!("{AUDIO_KBPS}k"));
         } else {
@@ -253,8 +278,14 @@ impl FfmpegProcessor {
                 &SEGMENT_SECS.to_string(),
                 "-hls_playlist_type",
                 "vod",
+                "-hls_segment_type",
+                "fmp4",
+                "-hls_fmp4_init_filename",
+                "init.mp4",
+                "-hls_flags",
+                "independent_segments",
                 "-hls_segment_filename",
-                &dir.join("seg_%03d.ts").to_string_lossy(),
+                &dir.join("seg_%03d.m4s").to_string_lossy(),
                 &dir.join("index.m3u8").to_string_lossy(),
             ]
             .map(String::from),
@@ -304,14 +335,27 @@ impl VideoProcessor for FfmpegProcessor {
             .map(|&r| (r, output_size(info.width, info.height, r)))
             .collect();
 
-        let hls = out_dir.join("hls");
-        for &(rung, size) in &sized {
-            self.encode_rung(source, &hls.join(rung.name()), rung, size, info.has_audio)
-                .await?;
+        let enc = Encoding {
+            frame_rate: hls::output_frame_rate(info.frame_rate),
+            has_audio: info.has_audio,
+        };
+        let hls_dir = out_dir.join("hls");
+        let mut variants = Vec::with_capacity(sized.len());
+        for &(rung, (w, h)) in &sized {
+            let dir = hls_dir.join(rung.name());
+            self.encode_rung(source, &dir, rung, (w, h), enc).await?;
+            variants.push(Variant {
+                uri: format!("{}/index.m3u8", rung.name()),
+                width: w,
+                height: h,
+                bandwidth: measure_rendition(&dir).await?,
+                codecs: hls::codecs(hls::h264_level(w, h, enc.frame_rate), enc.has_audio),
+                frame_rate: enc.frame_rate,
+            });
         }
 
-        let manifest = hls.join("master.m3u8");
-        tokio::fs::write(&manifest, master_playlist(&sized, info.has_audio))
+        let manifest = hls_dir.join("master.m3u8");
+        tokio::fs::write(&manifest, hls::master_playlist(&variants))
             .await
             .map_err(io_error)?;
 
@@ -335,6 +379,31 @@ impl VideoProcessor for FfmpegProcessor {
             manifest,
         })
     }
+}
+
+/// Per-video encoder settings shared by every rung.
+#[derive(Debug, Clone, Copy)]
+struct Encoding {
+    frame_rate: FrameRate,
+    has_audio: bool,
+}
+
+/// Peak and average bitrate of the rendition written in `dir`, from its
+/// playlist's segment durations and the segment files' sizes.
+async fn measure_rendition(dir: &Path) -> Result<Bandwidth, AppError> {
+    let text = tokio::fs::read_to_string(dir.join("index.m3u8"))
+        .await
+        .map_err(io_error)?;
+    let playlist = MediaPlaylist::parse(&text);
+    let mut sizes = Vec::with_capacity(playlist.segments.len());
+    for (duration, uri) in &playlist.segments {
+        let len = tokio::fs::metadata(dir.join(uri))
+            .await
+            .map_err(io_error)?
+            .len();
+        sizes.push((*duration, len));
+    }
+    Ok(Bandwidth::measure(&sizes))
 }
 
 /// Run a binary to completion; `Err` carries the last line of its stderr.
@@ -391,7 +460,8 @@ mod tests {
                 duration_ms: 3021,
                 width: 1280,
                 height: 720,
-                has_audio: true
+                has_audio: true,
+                frame_rate: None,
             }
         );
     }
@@ -447,6 +517,7 @@ mod tests {
             width: 1080,
             height: 1920,
             has_audio: false,
+            frame_rate: None,
         };
         assert_eq!(info.short_edge(), 1080);
     }
@@ -468,48 +539,34 @@ mod tests {
     }
 
     #[test]
-    fn master_playlist_lists_each_rung_with_bandwidth_and_resolution() {
-        let rungs = [
-            (
-                Rendition {
-                    height: 360,
-                    video_kbps: 800,
-                },
-                (640, 360),
-            ),
-            (
-                Rendition {
-                    height: 720,
-                    video_kbps: 2_800,
-                },
-                (1280, 720),
-            ),
-        ];
-        let m3u8 = master_playlist(&rungs, true);
-        assert_eq!(
-            m3u8,
-            "#EXTM3U\n#EXT-X-VERSION:3\n\
-             #EXT-X-STREAM-INF:BANDWIDTH=928000,RESOLUTION=640x360\n360p/index.m3u8\n\
-             #EXT-X-STREAM-INF:BANDWIDTH=2928000,RESOLUTION=1280x720\n720p/index.m3u8\n"
-        );
-    }
-
-    #[test]
-    fn master_playlist_bandwidth_excludes_audio_when_silent() {
-        let rungs = [(
-            Rendition {
-                height: 240,
-                video_kbps: 800,
-            },
-            (426, 240),
-        )];
-        assert!(master_playlist(&rungs, false).contains("BANDWIDTH=800000,"));
-    }
-
-    #[test]
     fn thumbnail_is_taken_one_second_in_or_mid_clip_if_shorter() {
         assert_eq!(thumbnail_at_secs(10_000), 1.0);
         assert_eq!(thumbnail_at_secs(1_000), 0.5);
         assert_eq!(thumbnail_at_secs(0), 0.0);
+    }
+    #[test]
+    fn parse_probe_reads_average_frame_rate() {
+        let info = probe(
+            r#"{"streams":[{"codec_type":"video","width":2,"height":2,
+                "avg_frame_rate":"30000/1001","r_frame_rate":"60/1"}],
+               "format":{"duration":"1"}}"#,
+        )
+        .unwrap();
+        assert_eq!(info.frame_rate, FrameRate::parse("30000/1001"));
+    }
+
+    #[test]
+    fn parse_probe_falls_back_to_real_frame_rate_then_none() {
+        let info = probe(
+            r#"{"streams":[{"codec_type":"video","width":2,"height":2,
+                "avg_frame_rate":"0/0","r_frame_rate":"24/1"}],"format":{"duration":"1"}}"#,
+        )
+        .unwrap();
+        assert_eq!(info.frame_rate, FrameRate::parse("24/1"));
+        let none = probe(
+            r#"{"streams":[{"codec_type":"video","width":2,"height":2}],"format":{"duration":"1"}}"#,
+        )
+        .unwrap();
+        assert_eq!(none.frame_rate, None);
     }
 }

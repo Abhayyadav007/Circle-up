@@ -83,6 +83,32 @@ fn ffmpeg_processor() -> Option<FfmpegProcessor> {
     Some(FfmpegProcessor::new(&cfg.ffmpeg_path, &cfg.ffprobe_path))
 }
 
+/// One fMP4 segment made playable on its own (init segment + media segment
+/// concatenated into a temp file), so ffprobe can read it.
+struct Segment {
+    file: PathBuf,
+}
+
+impl Segment {
+    fn open(hls_dir: &Path, rung: &str, n: usize) -> Self {
+        let dir = hls_dir.join(rung);
+        let mut bytes = std::fs::read(dir.join("init.mp4")).expect("init.mp4");
+        bytes.extend(std::fs::read(dir.join(format!("seg_{n:03}.m4s"))).expect("segment"));
+        let file = std::env::temp_dir().join(format!("circleup-seg-{}.mp4", Uuid::new_v4()));
+        std::fs::write(&file, bytes).unwrap();
+        Segment { file }
+    }
+    fn path(&self) -> &Path {
+        &self.file
+    }
+}
+
+impl Drop for Segment {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+
 /// Height of the first video stream of `file`, via ffprobe.
 fn probe_height(file: &Path) -> i32 {
     let out = std::process::Command::new(config().ffprobe_path)
@@ -357,7 +383,8 @@ where
         let rung = out_dir.join("hls/360p");
         std::fs::create_dir_all(&rung).unwrap();
         std::fs::write(rung.join("index.m3u8"), "#EXTM3U\n").unwrap();
-        std::fs::write(rung.join("seg_000.ts"), b"ts").unwrap();
+        std::fs::write(rung.join("init.mp4"), b"init").unwrap();
+        std::fs::write(rung.join("seg_000.m4s"), b"m4s").unwrap();
         let manifest = out_dir.join("hls/master.m3u8");
         std::fs::write(&manifest, "#EXTM3U\n360p/index.m3u8\n").unwrap();
         let thumbnail = out_dir.join("thumbnail.jpg");
@@ -403,11 +430,11 @@ async fn process_sample_produces_manifest_and_thumbnail() {
     let master = std::fs::read_to_string(&video.manifest).unwrap();
     assert!(master.starts_with("#EXTM3U"));
     assert!(
-        master.contains("RESOLUTION=640x360\n360p/index.m3u8"),
+        master.contains("RESOLUTION=640x360,") && master.contains("\n360p/index.m3u8\n"),
         "{master}"
     );
     assert!(
-        master.contains("RESOLUTION=1280x720\n720p/index.m3u8"),
+        master.contains("RESOLUTION=1280x720,") && master.contains("\n720p/index.m3u8\n"),
         "{master}"
     );
     assert!(!master.contains("1080p"));
@@ -419,10 +446,17 @@ async fn process_sample_produces_manifest_and_thumbnail() {
             playlist.contains("#EXT-X-ENDLIST"),
             "{rung} is a complete VOD playlist"
         );
-        let first_segment = dir.join(rung).join("seg_000.ts");
-        assert!(first_segment.exists(), "{rung} has segments");
+        assert!(
+            dir.join(rung).join("init.mp4").exists(),
+            "{rung} has an init segment"
+        );
+        assert!(
+            dir.join(rung).join("seg_000.m4s").exists(),
+            "{rung} has segments"
+        );
     }
-    assert_eq!(probe_height(&dir.join("360p/seg_000.ts")), 360);
+    let segment = Segment::open(dir, "360p", 0);
+    assert_eq!(probe_height(segment.path()), 360);
 
     let thumb = std::fs::read(&video.thumbnail).unwrap();
     assert_eq!(&thumb[..2], &[0xFF, 0xD8], "thumbnail is a JPEG");
@@ -445,11 +479,11 @@ async fn process_tiny_source_produces_one_rung_without_upscaling() {
     assert_eq!(rungs, vec![240]);
     let master = std::fs::read_to_string(&video.manifest).unwrap();
     assert!(
-        master.contains("RESOLUTION=426x240\n240p/index.m3u8"),
+        master.contains("RESOLUTION=426x240,") && master.contains("240p/index.m3u8"),
         "{master}"
     );
-    let segment = video.manifest.parent().unwrap().join("240p/seg_000.ts");
-    assert_eq!(probe_height(&segment), 240);
+    let segment = Segment::open(video.manifest.parent().unwrap(), "240p", 0);
+    assert_eq!(probe_height(segment.path()), 240);
 }
 
 #[tokio::test]
@@ -514,11 +548,11 @@ async fn transcoded_video_becomes_ready_and_playable_via_media_route() {
         )
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(String::from_utf8(body).unwrap().contains("seg_000.ts"));
+    assert!(String::from_utf8(body).unwrap().contains("seg_000.m4s"));
     let (status, _) = h
         .request(
             "GET",
-            &format!("/media/videos/{id}/hls/720p/seg_000.ts"),
+            &format!("/media/videos/{id}/hls/720p/seg_000.m4s"),
             vec![],
         )
         .await;
@@ -854,7 +888,7 @@ async fn video_deleted_mid_transcode_leaves_no_files_behind() {
     assert!(matches!(outcome, Some(JobOutcome::Superseded { video_id }) if video_id == id));
     for key in [
         format!("videos/{id}/hls/master.m3u8"),
-        format!("videos/{id}/hls/360p/seg_000.ts"),
+        format!("videos/{id}/hls/360p/seg_000.m4s"),
         format!("videos/{id}/thumbnail.jpg"),
         source_key,
     ] {
@@ -1053,7 +1087,7 @@ async fn deleting_a_ready_video_removes_every_rendition_from_storage() {
     let outcome = h.worker(fake()).run_once().await.unwrap();
     assert!(matches!(outcome, Some(JobOutcome::Ready { .. })));
     let dir = h._media.path().join(format!("videos/{id}"));
-    assert!(dir.join("hls/360p/seg_000.ts").exists(), "precondition");
+    assert!(dir.join("hls/360p/seg_000.m4s").exists(), "precondition");
     let token = h.author_token(id).await;
 
     let (status, _) = h
@@ -1077,7 +1111,8 @@ async fn media_route_serves_hls_outputs_with_streaming_content_types() {
     for (path, expected) in [
         ("hls/master.m3u8", "application/vnd.apple.mpegurl"),
         ("hls/360p/index.m3u8", "application/vnd.apple.mpegurl"),
-        ("hls/360p/seg_000.ts", "video/mp2t"),
+        ("hls/360p/init.mp4", "video/mp4"),
+        ("hls/360p/seg_000.m4s", "video/iso.segment"),
         ("thumbnail.jpg", "image/jpeg"),
     ] {
         let (status, headers) = h
@@ -1092,4 +1127,362 @@ async fn media_route_serves_hls_outputs_with_streaming_content_types() {
     }
 
     h.db.drop().await;
+}
+
+// ------------------------------------------- HLS compliance (real ffmpeg) --
+//
+// iOS AVPlayer is the strictest HLS client. These pin the packaging to
+// Apple's HLS authoring spec: fMP4 segments that each open on an IDR frame at
+// a fixed 4 s grid, timestamps from ~0, constant frame rate, High profile
+// yuv420p bt709, and a master playlist declaring CODECS / RESOLUTION /
+// FRAME-RATE / BANDWIDTH (measured peak) / AVERAGE-BANDWIDTH.
+
+/// Synthesize a source clip with ffmpeg.
+fn generate_source(
+    dir: &Path,
+    name: &str,
+    size: &str,
+    fps: &str,
+    secs: u32,
+    audio: bool,
+    extra: &[&str],
+) -> PathBuf {
+    let out = dir.join(name);
+    let mut cmd = std::process::Command::new(config().ffmpeg_path);
+    cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc2=size={size}:rate={fps}:duration={secs}"));
+    if audio {
+        cmd.args(["-f", "lavfi", "-i"])
+            .arg(format!("sine=frequency=440:duration={secs}"));
+    }
+    cmd.args([
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+    ]);
+    cmd.args(extra);
+    if audio {
+        cmd.args(["-c:a", "aac", "-shortest"]);
+    }
+    let status = cmd.arg(&out).status().unwrap();
+    assert!(status.success(), "generate {name}");
+    out
+}
+
+/// Transcode a generated source; returns (scratch, hls dir, master text).
+async fn transcode_generated(
+    processor: &FfmpegProcessor,
+    size: &str,
+    fps: &str,
+    secs: u32,
+    audio: bool,
+    extra: &[&str],
+) -> (Scratch, PathBuf, String) {
+    let scratch = Scratch::new();
+    let src = generate_source(scratch.path(), "src.mp4", size, fps, secs, audio, extra);
+    let out = scratch.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let video = processor.process(&src, &out).await.expect("transcode");
+    let master = std::fs::read_to_string(&video.manifest).unwrap();
+    let hls = video.manifest.parent().unwrap().to_path_buf();
+    (scratch, hls, master)
+}
+
+fn ffprobe(file: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new(config().ffprobe_path)
+        .args(["-v", "error"])
+        .args(args)
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "ffprobe {file:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// `(attributes, uri)` for every `#EXT-X-STREAM-INF` in a master playlist.
+fn variants(master: &str) -> Vec<(std::collections::HashMap<String, String>, String)> {
+    let lines: Vec<&str> = master.lines().collect();
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(attrs) = line.strip_prefix("#EXT-X-STREAM-INF:") else {
+            continue;
+        };
+        let mut map = std::collections::HashMap::new();
+        let (mut key, mut val, mut in_key, mut quoted) =
+            (String::new(), String::new(), true, false);
+        for c in attrs.chars().chain(std::iter::once(',')) {
+            match c {
+                '=' if in_key => in_key = false,
+                '"' => quoted = !quoted,
+                ',' if !quoted => {
+                    map.insert(std::mem::take(&mut key), std::mem::take(&mut val));
+                    in_key = true;
+                }
+                _ if in_key => key.push(c),
+                _ => val.push(c),
+            }
+        }
+        out.push((map, lines[i + 1].to_string()));
+    }
+    out
+}
+
+/// `(duration, uri)` per segment of a rendition playlist.
+fn segments(hls: &Path, rung: &str) -> Vec<(f64, String)> {
+    let text = std::fs::read_to_string(hls.join(rung).join("index.m3u8")).unwrap();
+    let mut out = Vec::new();
+    let mut dur = None;
+    for line in text.lines() {
+        if let Some(d) = line.strip_prefix("#EXTINF:") {
+            dur = d.trim_end_matches(',').parse::<f64>().ok();
+        } else if !line.starts_with('#') && !line.is_empty() {
+            out.push((dur.take().unwrap(), line.to_string()));
+        }
+    }
+    out
+}
+
+/// First video frame of segment `n`: (key_frame, pict_type, pts seconds).
+fn first_frame(hls: &Path, rung: &str, n: usize) -> (bool, String, f64) {
+    let seg = Segment::open(hls, rung, n);
+    let csv = ffprobe(
+        seg.path(),
+        &[
+            "-select_streams",
+            "v",
+            "-read_intervals",
+            "%+#1",
+            "-show_entries",
+            "frame=key_frame,pict_type,pts_time",
+            "-of",
+            "csv=p=0",
+        ],
+    );
+    let f: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
+    (f[0] == "1", f[2].to_string(), f[1].parse().unwrap())
+}
+
+#[tokio::test]
+async fn hls_master_declares_codecs_resolution_frame_rate_and_measured_bandwidth() {
+    let Some(processor) = ffmpeg_processor() else {
+        return;
+    };
+    let (_s, hls, master) = transcode_generated(&processor, "1280x720", "30", 10, true, &[]).await;
+
+    assert!(
+        master.starts_with("#EXTM3U\n#EXT-X-VERSION:7\n"),
+        "{master}"
+    );
+    assert!(master.contains("#EXT-X-INDEPENDENT-SEGMENTS\n"), "{master}");
+    let vs = variants(&master);
+    assert_eq!(vs.len(), 2, "{master}");
+    for (attrs, uri) in vs {
+        let rung = uri.trim_end_matches("/index.m3u8");
+        let seg = Segment::open(&hls, rung, 0);
+        let kv = ffprobe(
+            seg.path(),
+            &[
+                "-select_streams",
+                "v",
+                "-show_entries",
+                "stream=width,height,profile,level",
+                "-of",
+                "default=nw=1",
+            ],
+        );
+        let field = |k: &str| {
+            kv.lines()
+                .find_map(|l| l.strip_prefix(&format!("{k}=")))
+                .unwrap_or_else(|| panic!("no {k} in {kv}"))
+                .to_string()
+        };
+        let (profile, width, height) = (field("profile"), field("width"), field("height"));
+        let level: u8 = field("level").parse().unwrap();
+        assert_eq!(profile, "High", "{rung}");
+        assert_eq!(attrs["RESOLUTION"], format!("{width}x{height}"), "{rung}");
+        assert_eq!(
+            attrs["CODECS"],
+            format!("avc1.6400{level:02x},mp4a.40.2"),
+            "{rung}"
+        );
+        assert_eq!(attrs["FRAME-RATE"], "30.000", "{rung}");
+
+        let peak = segments(&hls, rung)
+            .iter()
+            .map(|(d, name)| {
+                std::fs::metadata(hls.join(rung).join(name)).unwrap().len() as f64 * 8.0 / d
+            })
+            .fold(0.0, f64::max);
+        let bandwidth: f64 = attrs["BANDWIDTH"].parse().unwrap();
+        let average: f64 = attrs["AVERAGE-BANDWIDTH"].parse().unwrap();
+        assert!(
+            bandwidth >= peak,
+            "{rung}: BANDWIDTH {bandwidth} < measured peak {peak}"
+        );
+        assert!(
+            average > 0.0 && average <= bandwidth,
+            "{rung}: AVERAGE-BANDWIDTH {average}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hls_segments_are_fmp4_and_each_opens_on_an_idr_frame_at_its_grid_time() {
+    let Some(processor) = ffmpeg_processor() else {
+        return;
+    };
+    let (_s, hls, _) = transcode_generated(&processor, "1280x720", "30", 10, true, &[]).await;
+
+    for rung in ["360p", "720p"] {
+        let playlist = std::fs::read_to_string(hls.join(rung).join("index.m3u8")).unwrap();
+        assert!(
+            playlist.contains("#EXT-X-MAP:URI=\"init.mp4\""),
+            "{rung}: {playlist}"
+        );
+        let segs = segments(&hls, rung);
+        let names: Vec<&str> = segs.iter().map(|(_, n)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            ["seg_000.m4s", "seg_001.m4s", "seg_002.m4s"],
+            "{rung}"
+        );
+        for n in 0..segs.len() {
+            let (key, pict, pts) = first_frame(&hls, rung, n);
+            assert!(
+                key && pict == "I",
+                "{rung} seg {n} opens on {pict} (key={key})"
+            );
+            let grid = 4.0 * n as f64;
+            assert!(
+                (grid..grid + 0.1).contains(&pts),
+                "{rung} seg {n} starts at {pts}, want ~{grid}"
+            );
+        }
+    }
+    let seg = Segment::open(&hls, "360p", 0);
+    let audio_start: f64 = ffprobe(
+        seg.path(),
+        &[
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=start_time",
+            "-of",
+            "csv=p=0",
+        ],
+    )
+    .parse()
+    .unwrap();
+    assert!(audio_start < 0.1, "audio starts at {audio_start}");
+}
+
+#[tokio::test]
+async fn hls_gop_and_frame_rate_follow_a_24fps_silent_source() {
+    let Some(processor) = ffmpeg_processor() else {
+        return;
+    };
+    let (_s, hls, master) = transcode_generated(&processor, "640x360", "24", 9, false, &[]).await;
+
+    let vs = variants(&master);
+    assert_eq!(vs.len(), 1);
+    assert_eq!(vs[0].0["FRAME-RATE"], "24.000");
+    assert!(
+        !vs[0].0["CODECS"].contains("mp4a"),
+        "no audio codec for a silent source"
+    );
+    for n in 0..segments(&hls, "360p").len() {
+        let seg = Segment::open(&hls, "360p", n);
+        let flags = ffprobe(
+            seg.path(),
+            &[
+                "-select_streams",
+                "v",
+                "-show_entries",
+                "packet=flags",
+                "-of",
+                "csv=p=0",
+            ],
+        );
+        let keyframes = flags.lines().filter(|f| f.starts_with('K')).count();
+        assert_eq!(
+            keyframes, 1,
+            "segment {n} has exactly one keyframe (fixed closed GOP)"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hls_variable_frame_rate_source_becomes_constant() {
+    let Some(processor) = ffmpeg_processor() else {
+        return;
+    };
+    // Jitter every timestamp by up to 8 ms, as phone recordings do.
+    let vfr = [
+        "-vf",
+        "setpts=PTS+0.004*mod(N\\,3)/TB",
+        "-fps_mode",
+        "passthrough",
+        "-video_track_timescale",
+        "90000",
+    ];
+    let (_s, hls, master) = transcode_generated(&processor, "640x360", "30", 5, false, &vfr).await;
+
+    assert_eq!(variants(&master)[0].0["FRAME-RATE"], "30.000");
+    let seg = Segment::open(&hls, "360p", 0);
+    let pts: Vec<f64> = ffprobe(
+        seg.path(),
+        &[
+            "-select_streams",
+            "v",
+            "-show_entries",
+            "frame=pts_time",
+            "-of",
+            "csv=p=0",
+        ],
+    )
+    .lines()
+    .map(|l| l.parse().unwrap())
+    .collect();
+    assert!(pts.len() > 30);
+    for w in pts.windows(2) {
+        assert!(
+            (w[1] - w[0] - 1.0 / 30.0).abs() < 1e-3,
+            "uneven frame step {} -> {}",
+            w[0],
+            w[1]
+        );
+    }
+}
+
+#[tokio::test]
+async fn hls_video_is_yuv420p_bt709_with_square_pixels() {
+    let Some(processor) = ffmpeg_processor() else {
+        return;
+    };
+    let (_s, hls, _) = transcode_generated(&processor, "640x360", "30", 2, false, &[]).await;
+
+    let seg = Segment::open(&hls, "360p", 0);
+    let csv = ffprobe(
+        seg.path(),
+        &[
+            "-select_streams",
+            "v",
+            "-show_entries",
+            "stream=pix_fmt,sample_aspect_ratio,color_space,color_transfer,color_primaries",
+            "-of",
+            "default=nw=1",
+        ],
+    );
+    for want in [
+        "pix_fmt=yuv420p",
+        "sample_aspect_ratio=1:1",
+        "color_space=bt709",
+        "color_transfer=bt709",
+        "color_primaries=bt709",
+    ] {
+        assert!(csv.contains(want), "missing {want} in\n{csv}");
+    }
 }

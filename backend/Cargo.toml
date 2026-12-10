@@ -21,6 +21,10 @@ path = "src/bin/seed.rs"
 name = "backfill_variants"
 path = "src/bin/backfill_variants.rs"
 
+[[bin]]
+name = "reprocess"
+path = "src/bin/reprocess.rs"
+
 [lib]
 name = "circleup_backend"
 path = "src/lib.rs"
