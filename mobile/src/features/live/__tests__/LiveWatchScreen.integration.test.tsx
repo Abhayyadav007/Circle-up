@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import type { RootStackScreenProps } from "@/navigation/types";
-import { makeChatMessage, makeEndedStream, makeLiveStream } from "@/test/fixtures";
+import { makeChatMessage, makeEndedStream, makeLiveStream, makeProfile } from "@/test/fixtures";
 import { http } from "@/test/mockHttp";
 
 import { LiveWatchScreen } from "../screens/LiveWatchScreen";
@@ -33,7 +33,8 @@ beforeEach(() => {
   http.reset();
   navigate.mockReset();
   http.on("GET", "/live/streams/l1", makeLiveStream());
-  http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage({ body: "hello 👋" })], next_cursor: "m1" });
+  http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage({ body: "hello 👋" })], next_cursor: "1" });
+  http.on("GET", "/profiles/me", makeProfile({ id: "u1", is_me: true }));
   http.on("POST", "/live/streams/l1/heartbeat", { viewer_count: 42 });
 });
 
@@ -60,7 +61,7 @@ describe("<LiveWatchScreen /> live stream", () => {
   });
 
   it("sends_a_message_and_clears_the_draft", async () => {
-    http.on("POST", "/live/streams/l1/chat", (req) => makeChatMessage({ id: "mine", body: (req.body as { body: string }).body }));
+    http.on("POST", "/live/streams/l1/chat", (req) => makeChatMessage({ id: 2, body: (req.body as { body: string }).body }));
     renderScreen();
     await screen.findByText(/hello 👋/);
     fireEvent.changeText(screen.getByPlaceholderText("Say something…"), "  nice stream  ");
@@ -76,7 +77,7 @@ describe("<LiveWatchScreen /> live stream", () => {
     await screen.findByText(/hello 👋/);
     fireEvent.changeText(screen.getByPlaceholderText("Say something…"), "retry me");
     fireEvent.press(screen.getByText("Send"));
-    expect(await screen.findByText("Couldn't send — try again.")).toBeTruthy();
+    expect(await screen.findByText("slow down")).toBeTruthy();
     expect(screen.getByPlaceholderText("Say something…").props.value).toBe("retry me");
   });
 
@@ -88,19 +89,45 @@ describe("<LiveWatchScreen /> live stream", () => {
     expect(http.callsTo("POST", "/live/streams/l1/chat")).toHaveLength(0);
   });
 
-  it("lets_the_owner_delete_a_chat_message", async () => {
-    http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage({ body: "spam", can_delete: true })], next_cursor: "m1" });
-    http.on("DELETE", "/live/streams/l1/chat/m1", null);
+  const iOwnTheStream = () =>
+    http.on("GET", "/live/streams/l1", makeLiveStream({ owner: { id: "u1", username: "ada", display_name: "Ada L" } }));
+
+  it("lets_the_stream_owner_delete_a_chat_message", async () => {
+    iOwnTheStream();
+    http.on("DELETE", "/live/streams/l1/chat/1", null);
     renderScreen();
     fireEvent.press(await screen.findByLabelText("Delete message"));
-    await waitFor(() => expect(screen.queryByText(/spam/)).toBeNull());
-    expect(http.callsTo("DELETE", "/live/streams/l1/chat/m1")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(/hello 👋/)).toBeNull());
+    expect(http.callsTo("DELETE", "/live/streams/l1/chat/1")).toHaveLength(1);
   });
 
-  it("hides_the_delete_control_on_messages_you_cannot_delete", async () => {
+  it("lets_the_author_delete_their_own_message_without_report_or_mute", async () => {
+    http.on("GET", "/live/streams/l1/chat", {
+      items: [makeChatMessage({ author: { id: "u1", username: "ada", display_name: null } })],
+      next_cursor: "1",
+    });
     renderScreen();
-    await screen.findByText(/hello 👋/);
+    expect(await screen.findByLabelText("Delete message")).toBeTruthy();
+    expect(screen.queryByLabelText("Report message")).toBeNull();
+    expect(screen.queryByLabelText("Mute bob")).toBeNull();
+  });
+
+  it("a_viewer_can_report_but_not_delete_or_mute", async () => {
+    http.on("POST", "/live/chat/1/report", null);
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText("Report message"));
+    expect(await screen.findByText("Reported. Thanks.")).toBeTruthy();
     expect(screen.queryByLabelText("Delete message")).toBeNull();
+    expect(screen.queryByLabelText("Mute bob")).toBeNull();
+  });
+
+  it("the_owner_can_mute_a_chatter", async () => {
+    iOwnTheStream();
+    http.on("POST", "/live/streams/l1/mutes", null);
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText("Mute bob"));
+    expect(await screen.findByText("bob is muted.")).toBeTruthy();
+    expect(http.callsTo("POST", "/live/streams/l1/mutes")[0]?.body).toEqual({ user_id: "u2" });
   });
 });
 
@@ -116,7 +143,7 @@ describe("<LiveWatchScreen /> other states", () => {
   });
 
   it("an_ended_stream_without_a_recording_just_says_it_ended", async () => {
-    http.on("GET", "/live/streams/l1", makeEndedStream({ video_id: null }));
+    http.on("GET", "/live/streams/l1", makeEndedStream({ vod_video_id: null }));
     renderScreen();
     expect(await screen.findByText("This stream has ended")).toBeTruthy();
     expect(screen.queryByText("Watch the recording")).toBeNull();

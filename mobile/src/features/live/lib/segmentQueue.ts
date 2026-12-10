@@ -4,12 +4,13 @@
  *
  * Guarantees: segments upload strictly in enqueue order, one at a time; a seq is
  * never skipped (transient failures retry the same segment with exponential
- * backoff); offline pauses the pump and resumes it on reconnect; 2xx and 409
- * ("already received", the server is idempotent) count as success; other 4xx are
- * fatal and stop the queue so the UI can tell the broadcaster.
+ * backoff); offline pauses the pump and resumes it on reconnect; 2xx counts as
+ * success (an identical replay is a 200). A 409 "expected segment N" is retried a few
+ * times; other 409s (stream ended, limit, changed content) and other 4xx are fatal and
+ * stop the queue so the UI can tell the broadcaster.
  */
 export type Segment = { seq: number; uri: string };
-export type Transport = (segment: Segment) => Promise<{ status: number }>;
+export type Transport = (segment: Segment) => Promise<{ status: number; message?: string }>;
 
 export type QueueStats = {
   pending: number;
@@ -24,6 +25,7 @@ export type QueueStats = {
 };
 
 const FATAL = new Set([400, 401, 403, 404, 410, 413, 422]);
+const MAX_OUT_OF_ORDER_ATTEMPTS = 5;
 const BASE_MS = 500;
 const CAP_MS = 10_000;
 
@@ -65,20 +67,24 @@ export function createSegmentQueue(opts: QueueOptions) {
         const head = queue[0];
         if (!head) break;
         let status: number;
+        let message: string | undefined;
         try {
-          status = (await opts.transport(head)).status;
+          ({ status, message } = await opts.transport(head));
         } catch {
           status = 0;
         }
         stats.networkDown = status === 0;
-        if ((status >= 200 && status < 300) || status === 409) {
+        if (status >= 200 && status < 300) {
           queue.shift();
           attempt = 0;
           stats.uploaded += 1;
           stats.lastSuccessAt = now();
           emit();
-        } else if (FATAL.has(status)) {
-          stats.fatal = `Upload rejected (${status})`;
+        } else if (
+          FATAL.has(status) ||
+          (status === 409 && (!message?.startsWith("expected segment") || attempt + 1 >= MAX_OUT_OF_ORDER_ATTEMPTS))
+        ) {
+          stats.fatal = message ? `Upload rejected: ${message}` : `Upload rejected (${status})`;
           emit();
         } else {
           attempt += 1;

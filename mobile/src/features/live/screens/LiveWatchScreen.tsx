@@ -4,12 +4,14 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
 
 import type { ApiError } from "@/api/client";
 import { Button, Input, Screen, Text } from "@/components/ui";
+import { useProfile } from "@/features/profile/hooks/useProfile";
 import { VideoPlayer } from "@/features/videos/components/VideoPlayer";
 import { formatCount } from "@/features/videos/format";
 import type { RootStackScreenProps } from "@/navigation/types";
 import { colors, radius, spacing } from "@/theme";
 
-import type { LiveStreamDto } from "../api/types";
+import { liveApi } from "../api/liveApi";
+import type { LiveChatMessage, LiveStreamDto } from "../api/types";
 import { useLiveStream } from "../hooks/useLive";
 import { CHAT_MAX_LEN, useLiveChat } from "../hooks/useLiveChat";
 import { useViewerHeartbeat } from "../hooks/useViewerHeartbeat";
@@ -37,7 +39,7 @@ export function LiveWatchScreen({ route, navigation }: RootStackScreenProps<"Liv
   }
 
   if (q.data.status === "ended") {
-    const videoId = q.data.video_id;
+    const videoId = q.data.vod_video_id;
     return (
       <Screen style={styles.center}>
         <Text variant="heading">This stream has ended</Text>
@@ -57,18 +59,21 @@ function LiveRoom({ stream }: { stream: LiveStreamDto }) {
   const viewers = useViewerHeartbeat(stream.id, focused);
   const chat = useLiveChat(stream.id, { enabled: focused });
   const [draft, setDraft] = useState("");
-  const [sendFailed, setSendFailed] = useState(false);
+  const me = useProfile().data?.id;
+  const [notice, setNotice] = useState<string | null>(null);
+  const iOwn = me !== undefined && me === stream.owner.id;
+
+  const moderate = (action: Promise<unknown>, done: string) =>
+    action.then(() => setNotice(done)).catch(() => setNotice("That didn't work — try again."));
 
   async function send() {
-    const ok = await chat.send(draft);
-    setSendFailed(!ok && draft.trim().length > 0);
-    if (ok) setDraft("");
+    if (await chat.send(draft)) setDraft("");
   }
 
   return (
     <Screen padded={false} edges={["bottom"]}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <VideoPlayer hlsUrl={stream.hls_url} autoplay />
+        <VideoPlayer hlsUrl={stream.playback_url} autoplay />
         <View style={styles.info}>
           <View style={styles.titleRow}>
             <View style={styles.badge}>
@@ -82,7 +87,7 @@ function LiveRoom({ stream }: { stream: LiveStreamDto }) {
           </View>
           <Text variant="title">{stream.title}</Text>
           <Text variant="caption" color="textSecondary">
-            {stream.author.display_name ?? stream.author.username}
+            {stream.owner.display_name ?? stream.owner.username}
           </Text>
         </View>
 
@@ -96,26 +101,28 @@ function LiveRoom({ stream }: { stream: LiveStreamDto }) {
           style={styles.fill}
           contentContainerStyle={styles.chat}
           data={chat.messages}
-          keyExtractor={(m) => m.id}
+          keyExtractor={(m) => String(m.id)}
           renderItem={({ item }) => (
-            <View style={styles.message}>
-              <Text style={styles.fill}>
-                <Text variant="bodyStrong">{item.author.username} </Text>
-                {item.body}
-              </Text>
-              {item.can_delete ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Delete message" onPress={() => void chat.remove(item.id)}>
-                  <Text color="textSecondary">✕</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <ChatLine
+              item={item}
+              mine={item.author.id === me}
+              iOwn={iOwn}
+              onDelete={() => void moderate(chat.remove(item.id), "Message deleted.")}
+              onReport={() => void moderate(liveApi.report(item.id, ""), "Reported. Thanks.")}
+              onMute={() => void moderate(liveApi.mute(stream.id, item.author.id), `${item.author.username} is muted.`)}
+            />
           )}
           ListEmptyComponent={<Text color="textSecondary">No messages yet — say hi!</Text>}
         />
 
-        {sendFailed ? (
+        {notice ? (
+          <Text variant="caption" color="textSecondary" style={styles.banner}>
+            {notice}
+          </Text>
+        ) : null}
+        {chat.sendError ? (
           <Text variant="caption" color="danger" style={styles.banner}>
-            Couldn&apos;t send — try again.
+            {chat.sendError}
           </Text>
         ) : null}
         <View style={styles.composer}>
@@ -126,6 +133,38 @@ function LiveRoom({ stream }: { stream: LiveStreamDto }) {
         </View>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+type ChatLineProps = {
+  item: LiveChatMessage;
+  mine: boolean;
+  iOwn: boolean;
+  onDelete: () => void;
+  onReport: () => void;
+  onMute: () => void;
+};
+
+/** Authors and the stream owner may delete; others may report; the owner may mute. */
+function ChatLine({ item, mine, iOwn, onDelete, onReport, onMute }: ChatLineProps) {
+  return (
+    <View style={styles.message}>
+      <Text style={styles.fill}>
+        <Text variant="bodyStrong">{item.author.username} </Text>
+        {item.body}
+      </Text>
+      {mine || iOwn ? <ChatAction label="Delete message" glyph="✕" onPress={onDelete} /> : null}
+      {mine ? null : <ChatAction label="Report message" glyph="⚑" onPress={onReport} />}
+      {iOwn && !mine ? <ChatAction label={`Mute ${item.author.username}`} glyph="🔇" onPress={onMute} /> : null}
+    </View>
+  );
+}
+
+function ChatAction({ label, glyph, onPress }: { label: string; glyph: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8}>
+      <Text color="textSecondary">{glyph}</Text>
+    </Pressable>
   );
 }
 

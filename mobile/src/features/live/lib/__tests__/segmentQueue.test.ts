@@ -53,12 +53,32 @@ describe("segment queue", () => {
     expect(q.stats().failures).toBe(2);
   });
 
-  it("treats_409_already_received_as_success", async () => {
-    const { q, sent } = harness([409]);
+  it("a_409_ended_stream_is_fatal_and_shows_the_server_message", async () => {
+    const transport = jest.fn(async () => ({ status: 409, message: "this stream has ended" }));
+    const q = createSegmentQueue({ transport, sleep: async () => {} });
     q.enqueue(seg(0));
-    await q.flush(1000);
-    expect(q.stats()).toMatchObject({ pending: 0, uploaded: 1, fatal: null });
-    expect(sent).toEqual([]);
+    expect(await q.flush(1000)).toBe(false);
+    expect(q.stats()).toMatchObject({ uploaded: 0, fatal: "Upload rejected: this stream has ended" });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("a_409_expected_segment_is_retried", async () => {
+    const transport = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 409, message: "expected segment 0, got 1" })
+      .mockResolvedValue({ status: 200 });
+    const q = createSegmentQueue({ transport, sleep: async () => {} });
+    q.enqueue(seg(1));
+    expect(await q.flush(1000)).toBe(true);
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  it("a_409_expected_segment_gives_up_after_5_attempts", async () => {
+    const transport = jest.fn(async () => ({ status: 409, message: "expected segment 0, got 3" }));
+    const q = createSegmentQueue({ transport, sleep: async () => {} });
+    q.enqueue(seg(3));
+    expect(await q.flush(1000)).toBe(false);
+    expect(transport).toHaveBeenCalledTimes(5);
   });
 
   it.each([401, 403, 404, 410, 413])("status_%i_is_fatal_and_stops_the_queue", async (status) => {

@@ -1,8 +1,7 @@
 # Live streaming — mobile design (feat/21-live-mobile)
 
-Partner doc (authoritative for the API): `.worktrees/live-be/docs/superpowers/specs/2026-12-10-live-design.md`.
-Wire names/endpoints below are PROVISIONAL until reconciled with it; the "Reconciliation" section at the
-bottom records what was changed after reading it.
+Partner doc (authoritative for the API): `docs/superpowers/specs/2026-12-10-live-design.md` (backend branch).
+See "Reconciliation" at the bottom.
 
 ## Goals
 - Go live from the Create tab: camera preview, title, start/stop, upload progress, health indicator, end stream.
@@ -14,7 +13,7 @@ bottom records what was changed after reading it.
 
 ## Non-goals
 - WebSocket chat, OBS/RTMP, native modules, background recording while the app is backgrounded,
-  moderation UI beyond owner-deleting a chat message.
+  moderation beyond delete, report and mute.
 
 ## Architecture (`mobile/src/features/live`)
 - `lib/segmentQueue.ts` (pure, injectable transport/clock/network): ordered upload queue. Uploads seq in order,
@@ -47,28 +46,21 @@ bottom records what was changed after reading it.
 - Permission denied; empty/oversized/unicode title; chat empty, duplicate pages, unicode, 4000+ char draft rejected locally.
 - Stream already ended when opening the watch page (shows VOD/ended state); 404; expired token (client refresh handled in apiClient).
 
-## Provisional contract (used because the partner doc did not exist after the 40 min wait)
-The backend worktree had no commits/files for live after 40 minutes. To keep moving, ALL wire shapes live in
-`features/live/api/types.ts` + `liveApi.ts` and the fixtures in `src/test/fixtures/live.ts`; reconciling is a
-local edit. Assumed (from the brief's endpoint list):
-| Call | Shape |
-|---|---|
-| `POST /live/streams` `{title, description?}` | 201 `LiveStreamDto` |
-| `GET /live/streams?cursor&limit` (live now) | `Page<LiveStreamDto>` |
-| `GET /live/streams/{id}` | `LiveStreamDto` |
-| `POST /live/streams/{id}/end` | `LiveStreamDto` (status `ended`, `video_id` set) |
-| `PUT /live/streams/{id}/segments/{seq}` raw body | 2xx stored; 409 already received; 4xx fatal; 5xx/network retry |
-| `GET /live/streams/{id}/chat?since&limit` | `Page<LiveChatMessage>`; `next_cursor` is the next `since` |
-| `POST /live/streams/{id}/chat` `{body}` | `LiveChatMessage` |
-| `DELETE /live/streams/{id}/chat/{messageId}` | 204 (owner only) |
-| `POST /live/streams/{id}/heartbeat` | `{viewer_count}` |
-`LiveStreamDto`: id, author{id,username,display_name,avatar_url}, title, description, status `live|ended`,
-viewer_count, started_at, ended_at|null, hls_url|null, thumbnail_url|null, video_id|null.
-`LiveChatMessage`: id, body, created_at, author{id,username,avatar_url}, can_delete.
+## Reconciliation (backend design + `features/live` source, read after it appeared)
+The API table is the backend's `2026-12-10-live-design.md`; DTO fields come from its `dto.rs`. It replaces the
+provisional contract used in the first pass, and supersedes the Product calls / Edge cases above where they differ.
+- Stream: `owner{id,username,display_name}`, `playback_url`, `vod_video_id`; no description/thumbnail/avatar.
+- Chat: numeric ids, `?cursor=`, no `can_delete` (author or stream owner, derived from `/profiles/me`).
+  Every 15th poll reloads the latest 100 so deleted messages disappear. 403 muted, 409 ended, 429 rate limit.
+- Added report (anyone but the author) and mute (stream owner) controls.
+- Segments: 2xx is success (identical replay = 200). 409 `expected segment N` retries up to 5 times; any other
+  409 is fatal and shows the server message. 422/413 fatal.
+- Studio: the backend sends no past-stream marker, so recordings list as ordinary videos (label removed).
+- Camera records at 720p (server caps output at 720p; chunks stay well under 16 MiB).
 
-## Known gaps / decisions after implementation
-- Contract is provisional (backend doc never appeared during the build); reconcile `features/live/api/types.ts`,
-  `liveApi.ts`, the 409/4xx meaning in `segmentQueue`, and `ContentItem.was_live`.
+## Known gaps
+- Not run against the real backend or on a device. The backend branch was still uncommitted/conflicted when read.
 - No keep-awake (expo-keep-awake is not a declared dependency) and no background recording: screen must stay on.
 - A tiny gap between consecutive `recordAsync` chunks is inherent to the chunk-loop approach.
-- Chat draft limit 500 chars (local), chat poll 2 s, heartbeat 15 s.
+- Live shelf tiles show a neutral placeholder (no thumbnail in the API).
+- A chunk rejected with 422 stops the upload queue (seq numbers must stay contiguous).

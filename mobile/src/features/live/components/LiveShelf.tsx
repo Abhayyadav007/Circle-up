@@ -29,7 +29,7 @@ export function LiveShelf({ streams, onOpen }: { streams: LiveStreamDto[]; onOpe
             style={styles.tile}
           >
             <View>
-              <RemoteImage compact uri={item.thumbnail_url} style={styles.thumb} />
+              <RemoteImage compact uri={null} style={styles.thumb} />
               <View style={styles.badge}>
                 <Text variant="caption" color="textInverse" style={styles.badgeText}>
                   LIVE
@@ -40,7 +40,7 @@ export function LiveShelf({ streams, onOpen }: { streams: LiveStreamDto[]; onOpe
               {item.title}
             </Text>
             <Text variant="caption" color="textSecondary" numberOfLines={1}>
-              {item.author.display_name ?? item.author.username} · {formatCount(item.viewer_count)} watching
+              {item.owner.display_name ?? item.owner.username} · {formatCount(item.viewer_count)} watching
             </Text>
           </Pressable>
         )}

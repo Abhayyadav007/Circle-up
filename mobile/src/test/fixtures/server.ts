@@ -74,8 +74,8 @@ export function installMockBackend({ populated = true }: BackendOptions = {}) {
   // --- live ---
   http.on("GET", "/live/streams", page([makeLiveStream()]));
   http.on("GET", "/live/streams/l1", makeLiveStream());
-  http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage()], next_cursor: "m1" });
-  http.on("POST", "/live/streams/l1/chat", (req) => makeChatMessage({ id: "mine", body: (req.body as { body: string }).body }));
+  http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage()], next_cursor: "1" });
+  http.on("POST", "/live/streams/l1/chat", (req) => makeChatMessage({ id: 2, body: (req.body as { body: string }).body }));
   http.on("POST", "/live/streams/l1/heartbeat", { viewer_count: 12 });
   http.on("POST", "/live/streams", makeLiveStream());
   http.on("POST", "/live/streams/l1/end", makeEndedStream());

@@ -90,7 +90,7 @@ describe("useGoLive", () => {
     expect(sent).toEqual([0]); // the partial chunk produced on stop
     expect(t.api.end).toHaveBeenCalledWith("l1");
     expect(t.hook.result.current.phase).toBe("ended");
-    expect(t.hook.result.current.stream?.video_id).toBe("v77");
+    expect(t.hook.result.current.stream?.vod_video_id).toBe("v77");
   });
 
   it("pressing_end_twice_only_ends_once", async () => {

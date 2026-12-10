@@ -25,7 +25,7 @@ describe("<LiveShelf />", () => {
     expect(screen.getByText("Live now")).toBeTruthy();
     expect(screen.getByText("LIVE")).toBeTruthy();
     expect(screen.getByText("Building in public")).toBeTruthy();
-    expect(screen.getByText(/Ada L/)).toBeTruthy();
+    expect(screen.getByText(/Grace H/)).toBeTruthy();
     expect(screen.getByText(/1\.2K watching/)).toBeTruthy();
   });
 

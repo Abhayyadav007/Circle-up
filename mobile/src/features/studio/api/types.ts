@@ -25,8 +25,6 @@ export type ContentItem = {
   like_count: number;
   comment_count: number;
   failure_reason: string | null;
-  /** True for the VOD recording of a finished live stream (PROVISIONAL, see live design doc). */
-  was_live?: boolean;
   can_edit: boolean;
   can_delete: boolean;
 };

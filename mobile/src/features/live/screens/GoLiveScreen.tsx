@@ -57,7 +57,7 @@ export function GoLiveScreen() {
 
   return (
     <View style={styles.fill}>
-      <CameraView ref={camera} style={styles.fill} facing={facing} mode="video" />
+      <CameraView ref={camera} style={styles.fill} facing={facing} mode="video" videoQuality="720p" />
       <View style={styles.overlay} pointerEvents="box-none">
         <View style={styles.top}>
           {broadcasting ? (
@@ -123,10 +123,10 @@ export function GoLiveScreen() {
               <Text variant="heading" color="textInverse">
                 Stream ended
               </Text>
-              {live.stream?.video_id ? (
+              {live.stream?.vod_video_id ? (
                 <Button
                   label="View recording"
-                  onPress={() => nav.navigate("Watch", { videoId: live.stream!.video_id! })}
+                  onPress={() => nav.navigate("Watch", { videoId: live.stream!.vod_video_id! })}
                 />
               ) : null}
               <Button label="Done" variant="outline" onPress={() => nav.goBack()} />

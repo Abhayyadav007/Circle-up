@@ -62,6 +62,11 @@ const goLive = async (title = "My show") => {
 };
 
 describe("<GoLiveScreen />", () => {
+  it("records_at_720p_to_keep_chunks_well_under_the_server_size_limit", () => {
+    render(<GoLiveScreen />);
+    expect(screen.getByTestId("camera").props.videoQuality).toBe("720p");
+  });
+
   it("asks_for_camera_and_microphone_permission_first", async () => {
     const reqCam = jest.fn(async () => granted);
     const reqMic = jest.fn(async () => granted);

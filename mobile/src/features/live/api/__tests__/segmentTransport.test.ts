@@ -40,9 +40,16 @@ describe("segment transport", () => {
     expect(del).toHaveBeenCalledWith("file:///c0.mp4", { idempotent: true });
   });
 
-  it("deletes_the_chunk_on_409_already_received_too", async () => {
-    upload.mockResolvedValue({ status: 409 });
-    await createSegmentTransport("s1", "http://x")({ seq: 0, uri: "file:///c0.mp4" });
+  it("returns_the_server_error_message_and_keeps_the_chunk_on_409", async () => {
+    upload.mockResolvedValue({ status: 409, body: '{"error":{"code":"conflict","message":"expected segment 2, got 3"}}' });
+    const res = await createSegmentTransport("s1", "http://x")({ seq: 3, uri: "u" });
+    expect(res).toEqual({ status: 409, message: "expected segment 2, got 3" });
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("treats_201_created_as_confirmed", async () => {
+    upload.mockResolvedValue({ status: 201, body: "{}" });
+    await createSegmentTransport("s1", "http://x")({ seq: 0, uri: "u" });
     expect(del).toHaveBeenCalled();
   });
 

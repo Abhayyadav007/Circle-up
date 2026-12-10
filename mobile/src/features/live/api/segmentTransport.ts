@@ -11,9 +11,18 @@ const defaultRefresh = (streamId: string) => async () => {
   await apiClient.get(`/live/streams/${streamId}`).catch(() => undefined);
 };
 
+/** `{ error: { message } }` from the backend, if the body is one. */
+function errorMessage(body: string | undefined): string | undefined {
+  try {
+    return (JSON.parse(body ?? "") as { error?: { message?: string } }).error?.message;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Real transport: raw-body binary PUT of one chunk (`expo-file-system`, no JSON wrapping).
- * The chunk file is deleted only after the server confirmed it (2xx or 409 already-received).
+ * The chunk file is deleted only after the server confirmed it (2xx; an identical replay is a 200).
  * A 401 triggers one token refresh + retry here, since this path bypasses axios.
  */
 export function createSegmentTransport(
@@ -30,18 +39,21 @@ export function createSegmentTransport(
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
       headers: { "Content-Type": "video/mp4", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
-    return res.status;
+    return res;
   };
 
   return async (segment) => {
-    let status = await put(segment);
-    if (status === 401) {
+    let res = await put(segment);
+    if (res.status === 401) {
       await refreshAuth();
-      status = await put(segment);
+      res = await put(segment);
     }
-    if ((status >= 200 && status < 300) || status === 409) {
+    const { status } = res;
+    if (status >= 200 && status < 300) {
       await FileSystem.deleteAsync(segment.uri, { idempotent: true }).catch(() => undefined);
+      return { status };
     }
-    return { status };
+    const message = errorMessage(res.body);
+    return message ? { status, message } : { status };
   };
 }
