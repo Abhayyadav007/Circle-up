@@ -45,6 +45,13 @@ export type RootStackParamList = {
   PodChat: { podId: string; channelId: string; channelName: string };
   PodMembers: { podId: string };
   PodSettings: { podId: string };
+
+  // Wallet (TEST MODE)
+  Wallet: undefined;
+  TopUp: { method?: "upi" | "evm" | "solana" } | undefined;
+  LinkedWallets: undefined;
+  Transactions: undefined;
+  StudioEarnings: undefined;
   Watch: { videoId: string };
   Reels: { startId?: string };
 };

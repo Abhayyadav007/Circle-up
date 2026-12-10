@@ -5,6 +5,7 @@ import type { VideoDto } from "@/api/types";
 import { Avatar, Button, Screen, Text } from "@/components/ui";
 import { useFollow, useProfile } from "@/features/profile/hooks/useProfile";
 import type { RootStackScreenProps } from "@/navigation/types";
+import { SuperlikeButton } from "@/features/wallet/components/SuperlikeButton";
 import { colors, spacing } from "@/theme";
 
 import { CommentsSection } from "../components/CommentsSection";
@@ -83,6 +84,7 @@ function WatchContent({
               </Text>
               <Text variant="bodyStrong">{like.count}</Text>
             </Pressable>
+            <SuperlikeButton contentType="video" contentId={video.id} />
           </View>
 
           <AuthorRow video={video} onOpenProfile={onOpenProfile} />

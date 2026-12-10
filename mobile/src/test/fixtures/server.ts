@@ -20,6 +20,7 @@ import { page } from "./posts";
 import { makeUploadResponse } from "./uploads";
 import { makeProfile, tokenPairWire } from "./users";
 import { commentThread, makeComment, makeProcessingVideo, makeReel, makeVideo } from "./videos";
+import { installWalletBackend } from "./wallet";
 
 export type BackendOptions = {
   /** Studio answers with zeros/empty lists when false. */
@@ -92,4 +93,6 @@ export function installMockBackend({ populated = true }: BackendOptions = {}) {
     settings = { ...settings, ...(req.body as object) };
     return settings;
   });
+
+  installWalletBackend();
 }

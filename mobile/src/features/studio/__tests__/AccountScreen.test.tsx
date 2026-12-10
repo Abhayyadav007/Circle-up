@@ -62,11 +62,20 @@ describe("<AccountScreen />", () => {
     fireEvent.press(screen.getByText("Analytics"));
     expect(mockNavigate).toHaveBeenCalledWith("StudioAnalytics");
 
+    fireEvent.press(screen.getByText("Earn"));
+    expect(mockNavigate).toHaveBeenCalledWith("StudioEarnings");
+
     fireEvent.press(screen.getByText("Live"));
     expect(mockNavigate).toHaveBeenCalledWith("StudioPlaceholder", {
       title: "Live",
       project: "Live streaming (project 2)",
     });
+  });
+
+  it("earn_is_a_real_section_not_a_coming_soon_placeholder", async () => {
+    renderScreen(<AccountScreen />);
+    await screen.findByText("Ada L");
+    expect(screen.getAllByText("Soon")).toHaveLength(4); // Live, Subtitles, Copyright, Audio library
   });
 
   it("keeps the sign-out behaviour of the old Profile tab", async () => {

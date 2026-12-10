@@ -76,5 +76,16 @@ describe("<FeedScreen /> mixed home feed (HTTP mocked)", () => {
     fireEvent.press(screen.getByText("Retry"));
     expect(await screen.findByText("Learning Rust")).toBeTruthy();
   });
-});
 
+  it("post_cards_have_a_superlike_button_using_the_post_content_type", async () => {
+    http.on("GET", "/superlikes/post/p1/summary", { count: 1, total_units: 1, viewer_count: 0 });
+    http.on("POST", "/superlikes", { id: "s1", amount_minor: 1000, fee_minor: 100, creator_amount_minor: 900, wallet_balance_minor: 0, created_at: "x" });
+    renderScreen();
+    await screen.findByText(/Sunset over the bay/);
+    // The post card is the only card whose summary is mocked for content type "post".
+    fireEvent.press(await screen.findByText("1"));
+    fireEvent.press(await screen.findByText("1x · ₹10.00"));
+    await screen.findByText("Superlike sent");
+    expect(http.callsTo("POST", "/superlikes")[0]!.body).toEqual({ content_type: "post", content_id: "p1", tier: 1 });
+  });
+});

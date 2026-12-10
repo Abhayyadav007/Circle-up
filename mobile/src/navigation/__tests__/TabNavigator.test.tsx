@@ -1,6 +1,8 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { TabNavigator } from "../TabNavigator";
@@ -12,6 +14,9 @@ jest.mock("@/api/client", () => ({
   },
 }));
 
+const Stack = createNativeStackNavigator();
+const WalletStub = () => <Text>Wallet screen stub</Text>;
+
 const TAB_LABELS = ["Home", "Videos", "Create", "Pods", "Account"];
 
 function renderTabs() {
@@ -22,7 +27,10 @@ function renderTabs() {
     >
       <QueryClientProvider client={client}>
         <NavigationContainer>
-          <TabNavigator />
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="Tabs" component={TabNavigator} />
+            <Stack.Screen name="Wallet" component={WalletStub} />
+          </Stack.Navigator>
         </NavigationContainer>
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -53,20 +61,11 @@ describe("<TabNavigator />", () => {
     }
   });
 
-  it("wallet_icon_opens_coming_soon", () => {
-    renderTabs();
-
-    expect(screen.queryByText(/coming soon/i)).toBeNull();
-    fireEvent.press(screen.getByLabelText("Wallet"));
-    expect(screen.getByText(/coming soon/i)).toBeTruthy();
-  });
-
-  it("coming_soon_sheet_can_be_dismissed", () => {
+  it("wallet_icon_opens_the_wallet_screen", () => {
     renderTabs();
 
     fireEvent.press(screen.getByLabelText("Wallet"));
-    fireEvent.press(screen.getByLabelText("Close"));
-    expect(screen.queryByText(/coming soon/i)).toBeNull();
+    expect(screen.getByText("Wallet screen stub")).toBeTruthy();
   });
 
   it("pods_tab_shows_my_pods_and_discover", async () => {

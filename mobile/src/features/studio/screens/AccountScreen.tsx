@@ -15,6 +15,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 type StudioRoute =
   | "StudioDashboard"
   | "StudioContent"
+  | "StudioEarnings"
   | "StudioAnalytics"
   | "StudioComments"
   | "StudioCustomization"
@@ -29,7 +30,7 @@ const SECTIONS: Section[] = [
   { label: "Comments", route: "StudioComments" },
   { label: "Customization", route: "StudioCustomization" },
   { label: "Settings", route: "StudioSettings" },
-  { label: "Earn", placeholder: "Wallet and earnings (project 5)" },
+  { label: "Earn", route: "StudioEarnings" },
   { label: "Live", placeholder: "Live streaming (project 2)" },
   { label: "Subtitles", placeholder: "a later project" },
   { label: "Copyright", placeholder: "a later project" },

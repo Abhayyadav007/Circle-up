@@ -149,4 +149,14 @@ describe("<WatchScreen /> (HTTP mocked)", () => {
     fireEvent.press(screen.getByText("Retry"));
     expect(await screen.findByText("Learning Rust")).toBeTruthy();
   });
+
+  it("superlike_button_sends_a_video_superlike_from_the_watch_page", async () => {
+    http.on("GET", "/superlikes/video/v1/summary", { count: 2, total_units: 6, viewer_count: 0 });
+    http.on("POST", "/superlikes", { id: "s1", amount_minor: 1000, fee_minor: 100, creator_amount_minor: 900, wallet_balance_minor: 4000, created_at: "x" });
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText("Superlike"));
+    fireEvent.press(await screen.findByText("1x · ₹10.00"));
+    expect(await screen.findByText("Superlike sent")).toBeTruthy();
+    expect(http.callsTo("POST", "/superlikes")[0]!.body).toEqual({ content_type: "video", content_id: "v1", tier: 1 });
+  });
 });

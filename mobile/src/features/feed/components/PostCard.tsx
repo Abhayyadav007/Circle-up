@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { PostView } from "@/api/types";
 import { Avatar, Card, RemoteImage, Text } from "@/components/ui";
 import { useLike } from "@/features/likes/hooks/useLike";
+import { SuperlikeButton } from "@/features/wallet/components/SuperlikeButton";
 import { pickImageUrl } from "@/lib/imageUrl";
 import { colors, spacing } from "@/theme";
 
@@ -35,6 +36,7 @@ export function PostCard({
         <Pressable onPress={onPressComments} accessibilityRole="button">
           <Text variant="bodyStrong">💬 {post.comment_count}</Text>
         </Pressable>
+        <SuperlikeButton contentType="post" contentId={post.id} />
       </View>
 
       {post.caption ? (
