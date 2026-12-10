@@ -69,10 +69,12 @@ describe("<TabNavigator />", () => {
     expect(screen.queryByText(/coming soon/i)).toBeNull();
   });
 
-  it("pods_tab_shows_placeholder", () => {
+  it("pods_tab_shows_my_pods_and_discover", async () => {
     renderTabs();
 
     fireEvent.press(screen.getByLabelText("Pods"));
-    expect(screen.getByText("Pods are coming soon")).toBeTruthy();
+    expect(await screen.findByText("You haven't joined any pods yet.")).toBeTruthy();
+    expect(screen.getByText("My pods")).toBeTruthy();
+    expect(screen.getByText("Discover")).toBeTruthy();
   });
 });

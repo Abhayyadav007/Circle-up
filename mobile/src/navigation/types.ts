@@ -38,6 +38,13 @@ export type RootStackParamList = {
     sizeBytes: number | null;
     durationMs: number | null;
   };
+  // Pods
+  PodCreate: undefined;
+  PodJoin: undefined;
+  Pod: { podId: string };
+  PodChat: { podId: string; channelId: string; channelName: string };
+  PodMembers: { podId: string };
+  PodSettings: { podId: string };
   Watch: { videoId: string };
   Reels: { startId?: string };
 };
