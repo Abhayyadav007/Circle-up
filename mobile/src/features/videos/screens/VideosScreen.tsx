@@ -5,6 +5,8 @@ import { useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
 import { Button, Input, Screen, Text } from "@/components/ui";
+import { LiveShelf } from "@/features/live/components/LiveShelf";
+import { useLiveNow } from "@/features/live/hooks/useLive";
 import type { RootStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
@@ -19,6 +21,7 @@ export function VideosScreen() {
   const [q, setQ] = useState("");
   const grid = useVideoGrid(q);
   const shelf = useReelsShelf();
+  const live = useLiveNow();
 
   if (grid.isLoading) {
     return (
@@ -56,6 +59,7 @@ export function VideosScreen() {
                 onSubmitEditing={() => setQ(draft.trim())}
               />
             </View>
+            {q === "" ? <LiveShelf streams={live.streams} onOpen={(streamId) => nav.navigate("LiveWatch", { streamId })} /> : null}
             {q === "" ? <ReelsShelf reels={shelf.reels} onOpenReel={(startId) => nav.navigate("Reels", { startId })} /> : null}
           </View>
         }

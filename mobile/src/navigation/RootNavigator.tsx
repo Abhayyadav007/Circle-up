@@ -12,6 +12,8 @@ import { ActivityIndicator, View } from "react-native";
 
 import { DetailsScreen } from "@/features/create/screens/DetailsScreen";
 import { RecordScreen } from "@/features/create/screens/RecordScreen";
+import { GoLiveScreen } from "@/features/live/screens/GoLiveScreen";
+import { LiveWatchScreen } from "@/features/live/screens/LiveWatchScreen";
 import { CreatePostScreen } from "@/features/post/screens/CreatePostScreen";
 import { LoginScreen } from "@/features/auth/screens/LoginScreen";
 import { SignupScreen } from "@/features/auth/screens/SignupScreen";
@@ -82,6 +84,12 @@ export function RootNavigator() {
             <Stack.Screen name="PodChat" component={ChatScreen} options={{ title: "" }} />
             <Stack.Screen name="PodMembers" component={MembersScreen} options={{ title: "Members" }} />
             <Stack.Screen name="PodSettings" component={PodSettingsScreen} options={{ title: "Pod settings" }} />
+            <Stack.Screen name="LiveWatch" component={LiveWatchScreen} options={{ title: "Live" }} />
+            <Stack.Screen
+              name="GoLive"
+              component={GoLiveScreen}
+              options={{ headerShown: false, gestureEnabled: false }}
+            />
             <Stack.Screen
               name="UserProfile"
               component={ProfileScreen}

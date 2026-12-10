@@ -53,6 +53,8 @@ export type RootStackParamList = {
   Transactions: undefined;
   StudioEarnings: undefined;
   Watch: { videoId: string };
+  LiveWatch: { streamId: string };
+  GoLive: undefined;
   Reels: { startId?: string };
   // Stores
   Store: { storeId: string };

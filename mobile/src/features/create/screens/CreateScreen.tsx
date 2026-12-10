@@ -46,6 +46,7 @@ export function CreateScreen() {
         <Button label="Record reel" onPress={() => nav.navigate("Record", { kind: "reel" })} />
         <Button label="Upload reel" variant="outline" onPress={() => pick("reel")} />
         <Button label="Image post" variant="secondary" onPress={() => nav.navigate("CreatePost")} />
+        <Button label="Go live" variant="secondary" onPress={() => nav.navigate("GoLive")} />
         {error ? (
           <Text variant="caption" color="danger">
             {error}

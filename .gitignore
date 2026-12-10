@@ -51,3 +51,5 @@ mobile/android/build/
 
 # agent worktrees
 .worktrees/
+node_modules
+mobile/node_modules

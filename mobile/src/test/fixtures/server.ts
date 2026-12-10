@@ -16,6 +16,7 @@ import {
   populatedAnalytics,
   populatedDashboard,
 } from "./studio";
+import { makeChatMessage, makeEndedStream, makeLiveStream } from "./live";
 import { page } from "./posts";
 import { makeUploadResponse } from "./uploads";
 import { makeProfile, tokenPairWire } from "./users";
@@ -70,6 +71,15 @@ export function installMockBackend({ populated = true }: BackendOptions = {}) {
     (replies.c1 ??= []).push(r);
     return r;
   });
+
+  // --- live ---
+  http.on("GET", "/live/streams", page([makeLiveStream()]));
+  http.on("GET", "/live/streams/l1", makeLiveStream());
+  http.on("GET", "/live/streams/l1/chat", { items: [makeChatMessage()], next_cursor: "1" });
+  http.on("POST", "/live/streams/l1/chat", (req) => makeChatMessage({ id: 2, body: (req.body as { body: string }).body }));
+  http.on("POST", "/live/streams/l1/heartbeat", { viewer_count: 12 });
+  http.on("POST", "/live/streams", makeLiveStream());
+  http.on("POST", "/live/streams/l1/end", makeEndedStream());
 
   // --- create ---
   http.on("POST", "/videos/uploads", makeUploadResponse());

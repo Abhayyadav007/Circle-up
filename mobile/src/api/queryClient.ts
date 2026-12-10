@@ -25,5 +25,7 @@ export const queryKeys = {
   reels: () => ["videos", "reels"] as const,
   video: (id: string) => ["videos", "one", id] as const,
   videoComments: (id: string) => ["videos", "comments", id] as const,
+  liveNow: () => ["live", "now"] as const,
+  liveStream: (id: string) => ["live", "one", id] as const,
   commentReplies: (commentId: string) => ["videos", "replies", commentId] as const,
 };

@@ -16,6 +16,8 @@ const page = (items: unknown[], next: string | null = null) => ({
 
 beforeEach(() => jest.clearAllMocks());
 
+describe("<ContentScreen /> past live streams", () => {});
+
 describe("<ContentScreen />", () => {
   it("content_filters_by_kind", async () => {
     get.mockResolvedValue(page([contentItem(), contentItem({ id: "r1", kind: "reel", title: "A reel" })]));

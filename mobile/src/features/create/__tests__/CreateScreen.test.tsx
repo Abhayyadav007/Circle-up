@@ -30,6 +30,13 @@ describe("<CreateScreen />", () => {
     expect(screen.getByText("Record reel")).toBeTruthy();
     expect(screen.getByText("Upload reel")).toBeTruthy();
     expect(screen.getByText("Image post")).toBeTruthy();
+    expect(screen.getByText("Go live")).toBeTruthy();
+  });
+
+  it("go_live_opens_the_live_broadcast_screen", () => {
+    render(<CreateScreen />);
+    fireEvent.press(screen.getByText("Go live"));
+    expect(mockNavigate).toHaveBeenCalledWith("GoLive");
   });
 
   it("record_buttons_open_camera_for_their_kind", () => {
