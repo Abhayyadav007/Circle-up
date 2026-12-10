@@ -79,6 +79,15 @@ async-trait = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
+# --- Wallet (test mode): signature verification, webhook HMAC ---
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+sha3 = "0.10"
+ed25519-dalek = "2"
+bs58 = "0.5"
+hex = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
+
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

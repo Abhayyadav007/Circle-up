@@ -40,6 +40,9 @@ pub enum AppError {
 
     #[error("{0}")]
     TooManyRequests(String),
+    /// A money movement would take a balance below zero.
+    #[error("insufficient funds")]
+    InsufficientFunds,
 
     #[error("validation failed")]
     Validation(Vec<FieldError>),
@@ -75,6 +78,7 @@ impl AppError {
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
+            AppError::InsufficientFunds => (StatusCode::CONFLICT, "insufficient_funds"),
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
             AppError::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream_error"),
             AppError::Storage(_) => (StatusCode::BAD_GATEWAY, "storage_error"),
@@ -147,6 +151,7 @@ mod tests {
                 429,
                 "rate_limited",
             ),
+            (AppError::InsufficientFunds, 409, "insufficient_funds"),
             (AppError::Validation(vec![]), 422, "validation_error"),
             (AppError::Upstream("g".into()), 502, "upstream_error"),
             (AppError::Storage("s".into()), 502, "storage_error"),

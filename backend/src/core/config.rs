@@ -34,6 +34,8 @@ pub struct Config {
     pub storage: StorageConfig,
     pub video: VideoLimits,
     pub pods: PodLimits,
+    /// Wallet, superlikes, earnings (TEST MODE ONLY). See `features::wallet::config`.
+    pub wallet: crate::features::wallet::config::WalletConfig,
 
     /// Transcoding worker (`features::video_pipeline`): binaries and poll interval.
     pub ffmpeg_path: String,
@@ -202,6 +204,7 @@ impl Config {
             },
 
             storage: StorageConfig::from_lookup(opt)?,
+            wallet: crate::features::wallet::config::WalletConfig::from_lookup(opt)?,
 
             video: {
                 let d = VideoLimits::default();

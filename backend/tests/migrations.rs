@@ -277,6 +277,18 @@ fn pods_migrations_stay_in_their_block() {
     }
 }
 
+#[test]
+fn wallet_migrations_stay_in_their_block() {
+    let wallet: Vec<(i64, String)> = migration_files()
+        .into_iter()
+        .filter(|(_, n)| n.contains("wallet") || n.contains("ledger") || n.contains("superlike"))
+        .collect();
+    assert!(!wallet.is_empty(), "wallet migrations missing");
+    for (version, name) in wallet {
+        assert!((50..=59).contains(&version), "{name} outside 0050-0059");
+    }
+}
+
 // ------------------------------------------------------- integration level --
 
 #[tokio::test]
@@ -680,6 +692,206 @@ async fn post_variant_keys_are_set_together() {
         p,
         "UPDATE posts SET image_medium_key = NULL WHERE id = $1",
         &[id],
+    )
+    .await;
+    db.drop().await;
+}
+
+// ------------------------------------------------------------------ wallet --
+
+async fn account(pool: &PgPool, owner: Option<Uuid>, kind: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO ledger_accounts (owner_id, kind, currency) VALUES ($1, $2, 'INR') RETURNING id",
+    )
+    .bind(owner)
+    .bind(kind)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn system_account(pool: &PgPool, kind: &str) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM ledger_accounts WHERE owner_id IS NULL AND kind = $1")
+        .bind(kind)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn wallet_system_accounts_exist_once() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    for kind in ["platform_fee", "external_clearing", "payout_clearing"] {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM ledger_accounts WHERE owner_id IS NULL AND kind = $1",
+        )
+        .bind(kind)
+        .fetch_one(p)
+        .await
+        .unwrap();
+        assert_eq!(n, 1, "{kind}");
+    }
+    assert_unique_violation(
+        p,
+        "INSERT INTO ledger_accounts (owner_id, kind, currency) VALUES (NULL, 'platform_fee', 'INR')",
+        &[],
+    )
+    .await;
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn ledger_balances_never_go_negative_except_external_clearing() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    let u = user(p, "wally", None).await;
+    let wallet = account(p, Some(u), "user_wallet").await;
+    assert_unique_violation(
+        p,
+        "INSERT INTO ledger_accounts (owner_id, kind, currency) VALUES ($1, 'user_wallet', 'INR')",
+        &[u],
+    )
+    .await;
+    assert_check_violation(
+        p,
+        "UPDATE ledger_accounts SET balance_minor = -1 WHERE id = $1",
+        &[wallet],
+    )
+    .await;
+    for kind in ["platform_fee", "payout_clearing"] {
+        let id = system_account(p, kind).await;
+        assert_check_violation(
+            p,
+            "UPDATE ledger_accounts SET balance_minor = -1 WHERE id = $1",
+            &[id],
+        )
+        .await;
+    }
+    let ext = system_account(p, "external_clearing").await;
+    sqlx::query("UPDATE ledger_accounts SET balance_minor = -500 WHERE id = $1")
+        .bind(ext)
+        .execute(p)
+        .await
+        .unwrap();
+    assert_check_violation(
+        p,
+        "INSERT INTO ledger_accounts (owner_id, kind, currency) VALUES ($1, 'bogus', 'INR')",
+        &[u],
+    )
+    .await;
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn ledger_transactions_must_balance_at_commit() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    let u = user(p, "bal", None).await;
+    let wallet = account(p, Some(u), "user_wallet").await;
+    let ext = system_account(p, "external_clearing").await;
+
+    let post_entries = |legs: Vec<(Uuid, i64)>| {
+        let pool = p.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO ledger_transactions (kind, initiator_id) VALUES ('topup', $1) RETURNING id",
+            )
+            .bind(u)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            for (acct, amount) in legs {
+                sqlx::query(
+                    "INSERT INTO ledger_entries (transaction_id, account_id, amount_minor, balance_after)
+                     VALUES ($1, $2, $3, 0)",
+                )
+                .bind(id)
+                .bind(acct)
+                .bind(amount)
+                .execute(&mut *tx)
+                .await?;
+            }
+            tx.commit().await
+        }
+    };
+    post_entries(vec![(ext, -100), (wallet, 100)])
+        .await
+        .unwrap();
+    let err = post_entries(vec![(ext, -100), (wallet, 99)])
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("unbalanced"), "{err}");
+    let err = post_entries(vec![(wallet, 0)]).await.unwrap_err();
+    assert_eq!(
+        err.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("23514")
+    );
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn wallet_links_and_tx_hashes_are_unique() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    let (a, b) = (user(p, "link_a", None).await, user(p, "link_b", None).await);
+    let link = "INSERT INTO linked_wallets (user_id, chain, address) VALUES ($1, 'evm', '0xabc')";
+    sqlx::query(link).bind(a).execute(p).await.unwrap();
+    assert_unique_violation(p, link, &[b]).await;
+    assert_check_violation(
+        p,
+        "INSERT INTO linked_wallets (user_id, chain, address) VALUES ($1, 'btc', 'x')",
+        &[a],
+    )
+    .await;
+
+    let intent = "INSERT INTO topup_intents (user_id, method, amount_minor, reference, chain_tx_hash, expires_at)
+                  VALUES ($1, 'evm', 100, gen_random_uuid()::text, '0xhash', now())";
+    sqlx::query(intent).bind(a).execute(p).await.unwrap();
+    assert_unique_violation(p, intent, &[b]).await;
+    assert_check_violation(
+        p,
+        "INSERT INTO topup_intents (user_id, method, amount_minor, reference, expires_at)
+         VALUES ($1, 'upi', 0, 'r0', now())",
+        &[a],
+    )
+    .await;
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn superlikes_and_payouts_are_checked() {
+    let db = TestDb::new().await;
+    db.migrate_all().await;
+    let p = &db.pool;
+    let (a, b) = (
+        user(p, "super_a", None).await,
+        user(p, "super_b", None).await,
+    );
+    assert_check_violation(
+        p,
+        "INSERT INTO superlikes (sender_id, creator_id, content_type, content_id, tier, amount_minor, fee_minor)
+         VALUES ($1, $2, 'post', gen_random_uuid(), 3, 3000, 300)",
+        &[a, b],
+    )
+    .await;
+    assert_check_violation(
+        p,
+        "INSERT INTO superlikes (sender_id, creator_id, content_type, content_id, tier, amount_minor, fee_minor)
+         VALUES ($1, $1, 'post', gen_random_uuid(), 1, 1000, 100)",
+        &[a],
+    )
+    .await;
+    assert_check_violation(
+        p,
+        "INSERT INTO payout_requests (user_id, amount_minor, method, destination, status)
+         VALUES ($1, 100, 'upi', 'x@upi', 'paid')",
+        &[a],
     )
     .await;
     db.drop().await;

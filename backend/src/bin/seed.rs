@@ -2,7 +2,8 @@
 //! thumb/medium variants), reels and long
 //! videos (real ffmpeg clips uploaded through the storage trait and
 //! transcoded by the real worker), follows, likes, comments with replies and
-//! 28 days of views, so the app looks alive.
+//! 28 days of views, plus wallet test credits, linked mock wallets,
+//! superlikes and a pending payout (TEST MODE), so the app looks alive.
 //!
 //! ```sh
 //! cargo run --bin seed -- --database-url postgres://localhost/circleup_dev --yes
@@ -40,6 +41,8 @@ use circleup_backend::features::posts::variants;
 use circleup_backend::features::video_pipeline::ffmpeg::FfmpegProcessor;
 use circleup_backend::features::video_pipeline::worker::{JobOutcome, Worker};
 use circleup_backend::features::videos::repository::{self as videos_repo, NewVideo};
+use circleup_backend::features::wallet::model::ContentType;
+use circleup_backend::features::wallet::seed::{self as wallet_seed, SeedContent};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use uuid::Uuid;
 
@@ -260,6 +263,8 @@ async fn reset(db: &PgPool, storage: &dyn StorageService) -> anyhow::Result<u64>
         storage.delete_prefix(&format!("videos/{id}/")).await?;
         storage.delete_prefix(&format!("posts/{id}/")).await?;
     }
+    // Ledger accounts protect their owners; undo the seeded money first.
+    wallet_seed::purge(db, &users).await?;
     let deleted = sqlx::query("DELETE FROM users WHERE email LIKE $1")
         .bind(catalog::mock_email_like())
         .execute(db)
@@ -300,6 +305,7 @@ async fn seed(
 
     // --- posts ---------------------------------------------------------
     let mut posts = Vec::new();
+    let mut superlikable = Vec::new();
     for (ci, creator) in creators.iter().enumerate() {
         for n in 0..POSTS_PER_CREATOR {
             let variant = (ci * POSTS_PER_CREATOR + n) as u8;
@@ -324,6 +330,11 @@ async fn seed(
             // Same best-effort thumb/medium variants the API makes on create.
             variants::generate_and_record(db, storage.as_ref(), id, &key).await;
             posts.push(id);
+            superlikable.push(SeedContent {
+                content_type: ContentType::Post,
+                id,
+                creator: *creator,
+            });
         }
     }
 
@@ -396,6 +407,19 @@ async fn seed(
         .execute(db)
         .await?;
     }
+
+    // --- wallet: test credits, linked mock wallets, superlikes, a payout ---
+    let ready_videos: Vec<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, author_id FROM videos WHERE id = ANY($1) AND status = 'ready'")
+            .bind(uploaded.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+            .fetch_all(db)
+            .await?;
+    superlikable.extend(ready_videos.into_iter().map(|(id, creator)| SeedContent {
+        content_type: ContentType::Video,
+        id,
+        creator,
+    }));
+    let wallet = wallet_seed::seed(db, &everyone, &superlikable).await?;
 
     // --- follows ---------------------------------------------------------
     let mut follows = 0;
@@ -528,7 +552,7 @@ async fn seed(
 
     Ok(format!(
         "{} users, {} posts, {}/{} videos ready, {follows} follows, {likes} likes, \
-         {comments} comments, {views} views, {pods}",
+         {comments} comments, {views} views, {pods}; wallet: {wallet}",
         everyone.len(),
         posts.len(),
         ready,
