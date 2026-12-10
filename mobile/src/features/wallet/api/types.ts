@@ -70,9 +70,11 @@ export type EarningsSummary = {
 export type EarningsContent = {
   content_type: ContentType;
   content_id: string;
-  title: string;
+  /** null once the content is deleted */
+  title: string | null;
   superlike_count: number;
   earned_minor: number;
+  last_superlike_at: string;
 };
 
 export type PayoutRequest = {

@@ -32,7 +32,7 @@ describe("<EarningsScreen />", () => {
     http.on(
       "GET",
       "/studio/earnings/content",
-      walletPage([{ content_type: "video", content_id: "v1", title: "Learning Rust", superlike_count: 3, earned_minor: 13_500 }]),
+      walletPage([{ content_type: "video", content_id: "v1", title: "Learning Rust", superlike_count: 3, earned_minor: 13_500, last_superlike_at: "2026-12-10T00:00:00Z" }]),
     );
     http.on("GET", "/studio/earnings/history", walletPage([walletTx({ id: "h1", kind: "superlike", amount_minor: 900, memo: "Superlike earnings" })]));
     http.on("GET", "/studio/earnings/payouts", walletPage([payout()]));
