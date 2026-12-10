@@ -357,6 +357,28 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     );
     assert_seeded_pods(&pool).await;
     assert!(count(&pool, "SELECT count(*) FROM follows").await > 0);
+    // Live: a past stream per creator plus one live now with playable chunks.
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM live_streams").await,
+        creators + 1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM live_streams WHERE status = 'live' AND last_seq = 2"
+        )
+        .await,
+        1
+    );
+    assert_eq!(count(&pool, "SELECT count(*) FROM live_segments").await, 3);
+    assert!(count(&pool, "SELECT count(*) FROM live_chat_messages").await > creators * 3);
+    assert!(
+        std::fs::read_dir(media.path().join("live"))
+            .unwrap()
+            .count()
+            == 1,
+        "one live stream has media"
+    );
     assert!(count(&pool, "SELECT count(*) FROM likes").await > 0);
     assert!(
         count(
@@ -448,7 +470,7 @@ async fn seed_fills_a_database_and_reset_removes_only_mock_data() {
     // Seeding twice without --reset refuses.
     let out = seed(&base);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert!(text(&out).contains("--reset"));
+    assert!(text(&out).contains("--reset"), "{}", text(&out));
 
     // --reset re-seeds to the same shape and leaves the real user alone.
     let mut reset = base.to_vec();

@@ -41,7 +41,8 @@ pub fn router(state: AppState) -> Router {
         .merge(features::wallet::routes::router())
         .merge(features::stores::routes::router())
         .merge(features::product_tags::routes::router())
-        .merge(features::ads::routes::router());
+        .merge(features::ads::routes::router())
+        .merge(features::live::routes::router());
 
     Router::new()
         .route("/", get(root))

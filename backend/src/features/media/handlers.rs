@@ -16,6 +16,16 @@ use crate::core::state::{now_unix, AppState};
 /// Cache policy for public, immutable objects (segments, thumbnails, images).
 pub const PUBLIC_CACHE: &str = "public, max-age=31536000, immutable";
 
+/// Live playlists change every few seconds; everything else is written once
+/// under a unique key.
+fn public_cache(key: &str) -> String {
+    if key.starts_with("live/") && key.ends_with(".m3u8") {
+        "no-cache".to_string()
+    } else {
+        PUBLIC_CACHE.to_string()
+    }
+}
+
 /// A `/media/{*path}` path: `s/<token>/<key>` (signed) or a plain `<key>`.
 fn split_signed(path: &str) -> (Option<&str>, &str) {
     match path
@@ -61,7 +71,7 @@ pub async fn get_media(
                 Err(err) => return err.into_response(),
             }
             match media_access::requires_token(state.db(), key).await {
-                Ok(false) => PUBLIC_CACHE.to_string(),
+                Ok(false) => public_cache(key),
                 Ok(true) => return AppError::Forbidden.into_response(),
                 Err(err) => return err.into_response(),
             }
